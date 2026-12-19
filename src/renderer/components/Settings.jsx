@@ -43,6 +43,7 @@ export default function Settings({
   onLangChange,
 }) {
   const { t } = useI18n();
+  const web = window.app?.platform === 'web';
   const [token, setToken] = useState('');
   const [chatId, setChatId] = useState('');
   const [editId, setEditId] = useState('');
@@ -86,7 +87,7 @@ export default function Settings({
       chatId,
       lang,
       businessConnectionId: businessId.trim(),
-      proxy: proxyPayload(),
+      ...(web ? {} : { proxy: proxyPayload() }),
     };
     if (token) payload.token = token;
 
@@ -197,7 +198,7 @@ export default function Settings({
 
         <div className="sheet-body">
           <label htmlFor="set-token">
-            {settings.tokenSet ? t('settings.tokenSaved') : t('settings.token')}
+            {web ? (settings.tokenSet ? 'Access key (unlocked)' : 'Editor access key') : settings.tokenSet ? t('settings.tokenSaved') : t('settings.token')}
           </label>
           <input
             id="set-token"
@@ -205,7 +206,7 @@ export default function Settings({
             value={token}
             onChange={(event) => setToken(event.target.value)}
             placeholder={
-              settings.tokenSet ? t('settings.tokenKeep') : t('settings.tokenPlaceholder')
+              web ? 'EDITOR_ACCESS_KEY' : settings.tokenSet ? t('settings.tokenKeep') : t('settings.tokenPlaceholder')
             }
             autoComplete="off"
           />
@@ -241,6 +242,7 @@ export default function Settings({
           />
           <p className="sheet-note">{t('settings.businessIdHelp')}</p>
 
+          {!web && <>
           <div className="sheet-section">{t('proxy.section')}</div>
           <p className="sheet-note">{t('proxy.help')}</p>
 
@@ -348,6 +350,7 @@ export default function Settings({
           </button>
           {proxyStatus.text && <div className={`sheet-status ${proxyStatus.type}`}>{proxyStatus.text}</div>}
 
+          </>}
           <div className="sheet-section">{t('settings.appearance')}</div>
 
           <div className="sheet-row">
@@ -377,7 +380,8 @@ export default function Settings({
 
           {status.text && <div className={`sheet-status ${status.type}`}>{status.text}</div>}
 
-          <p className="sheet-note">{t('settings.security')}</p>
+          <p className="sheet-note">{web ? 'Bot token is stored in Cloudflare Secrets. Your access key is held in memory only; reloading locks the editor.' : t('settings.security')}</p>
+          {web && settings.tokenSet && <button className="dialog-btn" onClick={() => window.app.lock()}>Lock editor</button>}
 
           <div className="sheet-actions">
             <button type="button" className="dialog-btn" onClick={handleTest} disabled={testing}>

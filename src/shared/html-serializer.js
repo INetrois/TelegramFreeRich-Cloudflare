@@ -193,6 +193,12 @@ function nodeToHtml(node, state, inlineOnly) {
     return inner ? `<${INLINE_MAP[tag]}>${inner}</${INLINE_MAP[tag]}>` : '';
   }
 
+  if (tag === 'TG-EMOJI') {
+    const id = el.getAttribute('emoji-id') || '';
+    const fallback = escapeText(el.textContent || '🙂');
+    return /^\d{1,24}$/.test(id) ? `<tg-emoji emoji-id="${id}">${fallback}</tg-emoji>` : fallback;
+  }
+
   if (tag === 'BR') return '\n';
 
   if (tag === 'A') {

@@ -19,7 +19,11 @@
     "lint:fix": "eslint src/ --ext .js,.jsx --fix",
     "format": "prettier --write \"src/**/*.{js,jsx,css,json}\"",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "build:web": "vite build",
+    "dev:web": "vite --host 0.0.0.0",
+    "deploy:web": "npm run build:web && npx wrangler@4.176.0 deploy",
+    "test:web": "node --test tests/worker/*.test.mjs"
   },
   "build": {
     "appId": "com.aporis.telegramfreerich",

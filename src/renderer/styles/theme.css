@@ -136,3 +136,13 @@ body.light ::-webkit-scrollbar-thumb {
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+
+/* Browser edition */
+[data-web-editor] { color-scheme: dark; }
+[data-web-editor] body {
+  --bg:#151a23; --titlebar:#10141c; --surface:#1c2431;
+  --surface2:#222d3d; --surface3:#29374a; --menu:#202b3a;
+  --send:#3478df; --send-hover:#4989ed; --accent:#70a8ff;
+  --titlebar-h:48px;
+}
+[data-web-editor] body.light { color-scheme: light; --bg:#f7f9fc; --titlebar:#eaf0f7; --surface:#fff; --surface2:#f0f4f9; --surface3:#e4ebf4; --menu:#fff; --send:#286bd1; --accent:#286bd1; }

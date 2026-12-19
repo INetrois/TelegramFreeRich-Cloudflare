@@ -1,0 +1,4 @@
+TelegramFreeRich — upstream by Aporis3674, MIT license as stated in README.md.
+Web adaptation adds a Cloudflare Worker and browser bridge.
+Upstream source: https://github.com/Aporis3674/TelegramFreeRich
+Upstream revision: 1ce462dd4782df1226130c894f34298c45034a8e

@@ -1,3 +1,5 @@
+> **Cloudflare Web Edition (fork)** — browser editor and protected Worker API, with Telegram custom emoji pack import. See [Cloudflare deployment instructions](CLOUDFLARE.md). The original desktop app and attribution are preserved below.
+
 <p align="center">
   <img src="https://raw.githubusercontent.com/Aporis3674/TelegramFreeRich/master/telegram.svg" width="110" alt="TelegramFreeRich">
 </p>

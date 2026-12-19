@@ -421,3 +421,8 @@
 .pv-figcaption cite::before {
   content: '— ';
 }
+
+/* Browser edition */
+@media(max-width:640px) {
+  [data-web-editor] .preview { width:100%; max-width:none; flex:1; min-height:120px; border-top:1px solid var(--outline); }
+}

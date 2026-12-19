@@ -1,0 +1,11 @@
+{
+  "id": "/",
+  "name": "TelegramFreeRich Web",
+  "short_name": "FreeRich",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#151a23",
+  "theme_color": "#10141c",
+  "icons": [{"src":"/icon.png","sizes":"512x512","type":"image/png","purpose":"any"}]
+}

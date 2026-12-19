@@ -516,3 +516,19 @@
   background: var(--hover);
   color: var(--text);
 }
+
+/* Browser edition */
+[data-web-editor] .titlebar-drag { display:flex; align-items:center; justify-content:center; }
+[data-web-editor] .web-brand { font-size:13px; font-weight:600; color:var(--text); padding:0 8px; }
+[data-web-editor] .tl-btn { width:42px; height:40px; }
+[data-web-editor] .sheet { max-width:calc(100vw - 20px); max-height:calc(100dvh - 24px); overflow:auto; }
+@media(max-width:640px) {
+  [data-web-editor] .workspace.with-preview { flex-direction:column; }
+  [data-web-editor] .workspace.with-preview .editor-pane { flex:1; min-height:100px; border-inline-end:none; }
+  [data-web-editor] .sheet-body input, [data-web-editor] .sheet-body select { font-size:16px; }
+}
+
+.emoji-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin:8px 0; }
+.emoji-tile { display:grid; place-items:center; min-height:54px; border:1px solid var(--outline); border-radius:10px; background:var(--surface2); cursor:pointer; font-size:27px; }
+.emoji-tile img { width:40px; height:40px; object-fit:contain; }
+.emoji-tile:hover { border-color:var(--accent); }

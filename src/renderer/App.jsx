@@ -139,7 +139,8 @@ function Shell({ lang, onLangChange }) {
 
   const handleSend = useCallback(async () => {
     if (!settings.tokenSet) {
-      notify('toast.configureToken', 'error');
+      if (window.app?.platform === 'web') toast('Unlock the editor in Settings.', 'error');
+      else notify('toast.configureToken', 'error');
       setSettingsOpen(true);
       return;
     }

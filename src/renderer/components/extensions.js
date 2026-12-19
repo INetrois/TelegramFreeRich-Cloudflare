@@ -675,3 +675,25 @@ export const MapBlock = Node.create({
     };
   },
 });
+
+/** Inline atom: keep the Telegram ID and a valid fallback emoji together. */
+export const CustomEmoji = Node.create({
+  name: 'customEmoji',
+  group: 'inline',
+  inline: true,
+  atom: true,
+  addAttributes() { return { emojiId: { default: '' }, emoji: { default: '🙂' } }; },
+  parseHTML() {
+    return [{
+      tag: 'tg-emoji[emoji-id]',
+      getAttrs: el => /^\d{1,24}$/.test(el.getAttribute('emoji-id')) ? {
+        emojiId: el.getAttribute('emoji-id'),
+        emoji: el.textContent || '🙂',
+      } : false,
+    }];
+  },
+  renderHTML({node}) {
+    return ['tg-emoji', { 'emoji-id': node.attrs.emojiId, title: 'Custom emoji' }, node.attrs.emoji];
+  },
+  renderText({node}) { return node.attrs.emoji; },
+});

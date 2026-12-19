@@ -7,8 +7,7 @@
  *
  * Aa, B, list and media open a vertical menu; table, link and Σ act straight
  * away (insert a table, open the "Create link" panel, ask for a formula).
- * There is no emoji button: custom emoji are Premium-only entities that a bot
- * cannot send through the rich-message API.
+ * The web edition also supports importing Telegram custom emoji packs.
  *
  * @module components/Toolbar
  */
@@ -16,6 +15,7 @@
 import { useCallback, useRef, useState } from 'react';
 import ActionMenu from './ActionMenu.jsx';
 import Popover from './Popover.jsx';
+import EmojiPicker from './EmojiPicker.jsx';
 import {
   BoldIcon,
   BulletListIcon,
@@ -80,6 +80,7 @@ function TbButton({
 export default function Toolbar({ editor, ctx }) {
   const { t } = useI18n();
   const [menu, setMenu] = useState(null);
+  const [emojiOpen,setEmojiOpen] = useState(false);
   const formattingRef = useRef(null);
   const styleRef = useRef(null);
   const listRef = useRef(null);
@@ -185,6 +186,9 @@ export default function Toolbar({ editor, ctx }) {
           onClick={() => direct(insertFormula)}
         />
       </div>
+
+      {window.app?.platform === 'web' && <button type="button" className="tb-btn" aria-label="Custom emoji" title="Custom emoji" onClick={()=>{close();setEmojiOpen(true);}} disabled={!editor}>☺</button>}
+      {emojiOpen && <EmojiPicker editor={editor} onClose={()=>setEmojiOpen(false)}/>}
 
       {menus.map((config) => (
         <Popover

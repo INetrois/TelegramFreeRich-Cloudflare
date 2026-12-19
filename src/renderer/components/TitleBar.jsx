@@ -39,7 +39,7 @@ export default function TitleBar({
   const { t } = useI18n();
   const [maximized, setMaximized] = useState(false);
   const platform = (window.app && window.app.platform) || 'linux';
-  const showControls = platform !== 'darwin';
+  const showControls = platform !== 'darwin' && platform !== 'web';
 
   useEffect(() => {
     if (!window.app || !window.app.win) return undefined;
@@ -100,7 +100,7 @@ export default function TitleBar({
         </button>
       </div>
 
-      <div className="titlebar-drag" />
+      <div className="titlebar-drag">{platform === 'web' && <span className="web-brand">TelegramFreeRich · Web</span>}</div>
 
       {showControls && (
         <div className="titlebar-controls">

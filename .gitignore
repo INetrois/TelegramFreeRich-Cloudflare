@@ -3,3 +3,9 @@ dist/
 build/
 .vite/
 *.local
+
+.dev.vars
+.dev.vars.*
+.env
+.env.*
+.wrangler/

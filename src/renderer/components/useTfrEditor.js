@@ -28,6 +28,7 @@ import Subscript from '@tiptap/extension-subscript';
 import Superscript from '@tiptap/extension-superscript';
 
 import {
+  CustomEmoji,
   Details,
   Footer,
   GalleryBlock,
@@ -97,6 +98,7 @@ export default function useTfrEditor({ placeholder, onUpdate, t }) {
       TextAlign.configure({ types: ['heading', 'paragraph'] }),
       Placeholder.configure({ placeholder }),
       Spoiler,
+      CustomEmoji,
       InlineMath,
       PullQuote,
       QuoteAttribution,
