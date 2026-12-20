@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { packName, normalizePack } from '../../src/renderer/lib/emoji-packs.js';
+import { packName, normalizePack, emojiDelivery } from '../../src/renderer/lib/emoji-packs.js';
 import { serializeEditorHtml } from '../../src/shared/html-serializer.js';
 describe('custom emoji',()=>{
   it('accepts only real Telegram emoji pack links and names',()=>{
@@ -30,4 +30,12 @@ it('inserts and serializes a Telegram custom emoji as a real editor node',()=>{
     expect(html).toContain('emoji-id="1234"');
     expect(serializeEditorHtml(html).html).toContain('<tg-emoji emoji-id="1234">🙂</tg-emoji>');
   } finally {editor.destroy();}
+});
+
+it('detects when a sent message returned fallback emoji instead of custom IDs',()=>{
+  const html='<p><tg-emoji emoji-id="123">🙂</tg-emoji><tg-emoji emoji-id="123">🙂</tg-emoji><tg-emoji emoji-id="456">😎</tg-emoji></p>';
+  expect(emojiDelivery(html,{rich_message:{blocks:[{type:'paragraph',text:[{type:'custom_emoji',custom_emoji_id:'123',alternative_text:'🙂'},'🙂',{type:'custom_emoji',custom_emoji_id:'456',alternative_text:'😎'}]}]}})).toEqual({requested:3,kept:2});
+  expect(emojiDelivery(html,{rich_message:{blocks:[{type:'paragraph',text:'🙂🙂😎'}]}})).toEqual({requested:3,kept:0});
+  expect(emojiDelivery(html,true)).toBeNull();
+  expect(emojiDelivery('<p>hello</p>',{text:'hello'})).toBeNull();
 });
