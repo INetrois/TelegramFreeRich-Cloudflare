@@ -106,3 +106,39 @@ test('verified Telegram session resolves empty chat ID; unsigned and stale sessi
   assert.equal((await worker.fetch(make(valid+'&user=%7B%22id%22%3A42%7D'),env)).status,400);
   assert.equal(calls,1);
 });
+
+test('emoji-only grant survives relaunch but cannot send, configure or authorize another user',async(t)=>{
+  const {createHmac}=await import('node:crypto');
+  const sign=(id,date=Math.floor(Date.now()/1000))=>{
+    const params=new URLSearchParams({auth_date:String(date),user:JSON.stringify({id}),query_id:'abc'});
+    const secret=createHmac('sha256','WebAppData').update(TOKEN).digest();
+    const check=[...params].sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>k+'='+v).join('\n');
+    params.set('hash',createHmac('sha256',secret).update(check).digest('hex'));
+    return params.toString();
+  };
+  const make=(method,body,initData,emojiGrant='',key='')=>new Request('https://test.example/api/telegram',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({method,body,initData,emojiGrant})});
+  t.mock.method(globalThis,'fetch',async(url)=>{
+    if(url.endsWith('/getMe'))return Response.json({ok:true,result:{username:'testbot'}});
+    if(url.endsWith('/getStickerSet'))return Response.json({ok:true,result:{stickers:[]}});
+    if(url.endsWith('/getFile'))return Response.json({ok:true,result:{file_path:'stickers/file.tgs',file_size:3}});
+    if(url.includes('/file/bot'))return new Response(new Uint8Array([1,2,3]));
+    assert.fail('Unexpected Telegram method '+url);
+  });
+  const first=sign(111);
+  const unlocked=await (await worker.fetch(make('getMe',{},first,'',KEY),env)).json();
+  assert.match(unlocked.emoji_grant,/^\d{10}\.[a-f0-9]{64}$/);
+  const grant=unlocked.emoji_grant;
+  const reopened=sign(111,Math.floor(Date.now()/1000)-5);
+  const pack=()=>make('getStickerSet',{name:'Example'},reopened,grant);
+  assert.equal((await worker.fetch(pack(),env)).status,200);
+  assert.equal((await worker.fetch(make('emojiMedia',{file_id:'fileId_123'},reopened,grant),env)).status,200);
+  assert.equal((await worker.fetch(make('sendRichMessage',{chat_id:'111'},reopened,grant),env)).status,401);
+  assert.equal((await worker.fetch(make('configureMenu',{},reopened,grant),env)).status,401);
+  assert.equal((await worker.fetch(make('getMe',{},reopened,grant),env)).status,401);
+  assert.equal((await worker.fetch(make('getStickerSet',{name:'Example'},sign(222),grant),env)).status,401);
+  assert.equal((await worker.fetch(make('getStickerSet',{name:'Example'},'',grant),env)).status,401);
+  assert.equal((await worker.fetch(make('getStickerSet',{name:'Example'},sign(111,Math.floor(Date.now()/1000)-90000),grant),env)).status,401);
+  assert.equal((await worker.fetch(make('getStickerSet',{name:'Example'},reopened,grant.slice(0,-1)+(grant.endsWith('a')?'b':'a')),env)).status,401);
+  assert.equal((await worker.fetch(pack(),{...env,EDITOR_ACCESS_KEY:'b'.repeat(48)})).status,401);
+  assert.equal((await (await worker.fetch(make('getMe',{},'','',KEY),env)).json()).emoji_grant,undefined);
+});

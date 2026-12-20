@@ -1,7 +1,8 @@
 const METHODS = new Set(['getMe', 'sendRichMessage', 'sendRichMessageDraft', 'editMessageText', 'sendChecklist', 'getStickerSet', 'emojiPreview', 'emojiMedia', 'configureMenu']);
 const MAX_BODY = 512 * 1024;
 const headers = {'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
-const readOnly = new Set(['getMe','getStickerSet','emojiPreview','emojiMedia']);
+const emojiMethods = new Set(['getStickerSet','emojiPreview','emojiMedia']);
+const readOnly = new Set(['getMe',...emojiMethods]);
 const answer = (description, status) => Response.json({ok:false, description}, {status,headers});
 // Keep Telegram credentials confined to the intended host, and bound fetch time.
 async function telegramFetch(url, options={}, timeout=25000) {
@@ -47,6 +48,26 @@ async function verifiedTelegramUser(initData, token) {
     return Number.isSafeInteger(id) && id>0 ? id : null;
   } catch { return null; }
 }
+// A separate, read-only grant survives Mini App relaunches. It cannot send
+// messages, configure the bot or unlock the editor. Rotation invalidates it.
+async function emojiGrantSignature(id,expires,env) {
+  const enc=new TextEncoder();
+  const key=await crypto.subtle.importKey('raw',enc.encode(env.EDITOR_ACCESS_KEY),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+  const sig=await crypto.subtle.sign('HMAC',key,enc.encode('emoji-read-v1:'+id+':'+expires+':'+env.TELEGRAM_BOT_TOKEN));
+  return Array.from(new Uint8Array(sig),v=>v.toString(16).padStart(2,'0')).join('');
+}
+async function createEmojiGrant(id,env) {
+  const expires=Math.floor(Date.now()/1000)+30*86400;
+  return expires+'.'+await emojiGrantSignature(id,expires,env);
+}
+async function validEmojiGrant(data,env) {
+  if(typeof data.emojiGrant!=='string'||!/^\d{10}\.[a-f0-9]{64}$/.test(data.emojiGrant))return false;
+  const [expiration,sig]=data.emojiGrant.split('.');
+  const expires=Number(expiration);
+  if(expires<=Math.floor(Date.now()/1000))return false;
+  const id=await verifiedTelegramUser(data.initData,env.TELEGRAM_BOT_TOKEN);
+  return !!id && await matches(sig,await emojiGrantSignature(id,expires,env));
+}
 async function readLimited(request) {
   if (Number(request.headers.get('content-length')) > MAX_BODY) throw new Error('Too large');
   const reader=request.body?.getReader();
@@ -73,11 +94,12 @@ export default {
     const origin=request.headers.get('Origin');
     if(origin && origin!==url.origin) return answer('Cross-origin requests forbidden',403);
     const key=request.headers.get('Authorization') || '';
-    if(!key.startsWith('Bearer ') || key.length>1024 || !await matches(key.slice(7),env.EDITOR_ACCESS_KEY)) return answer('Invalid access key',401);
+    const keyValid=key.startsWith('Bearer ') && key.length<=1024 && await matches(key.slice(7),env.EDITOR_ACCESS_KEY);
     if(!(request.headers.get('Content-Type')||'').startsWith('application/json')) return answer('JSON required',415);
     let data;
     try { data=await readLimited(request); } catch { return answer('Invalid or oversized JSON body',400); }
     if(!data || !METHODS.has(data.method) || !data.body || typeof data.body!=='object' || Array.isArray(data.body)) return answer('Invalid method or body',400);
+    if(!keyValid && !(emojiMethods.has(data.method) && await validEmojiGrant(data,env))) return answer('Invalid access key; unlock Settings to restore emoji access',401);
     if(data.method==='configureMenu') {
       if(url.hostname!=='telegramfreerich-cloudflare.netrois.workers.dev' || Object.keys(data.body).length) return answer('Invalid menu configuration',400);
       const menu={type:'web_app',text:'Редактор',web_app:{url:'https://telegramfreerich-cloudflare.netrois.workers.dev/'}};
@@ -131,6 +153,10 @@ export default {
       if(tg.status>=300 && tg.status<400) return answer('Unexpected redirect from Telegram API',502);
       let result;
       try {result=await tg.json();} catch {return answer('Telegram returned a non-JSON response (HTTP '+tg.status+')',502);}
+      if(data.method==='getMe' && result.ok && keyValid) {
+        const id=await verifiedTelegramUser(data.initData,env.TELEGRAM_BOT_TOKEN);
+        if(id)result.emoji_grant=await createEmojiGrant(id,env);
+      }
       // Never return the server token, including in exceptional upstream errors.
       const safe=JSON.stringify(result).split(env.TELEGRAM_BOT_TOKEN).join('[redacted]');
       return new Response(safe,{status:tg.status,headers});

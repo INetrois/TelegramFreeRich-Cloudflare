@@ -1,19 +1,42 @@
-// Browser adapter for the original Electron IPC interface.
-// The BotFather token never enters the browser. The editor access key is
-// intentionally kept only in memory, and a reload requires unlocking again.
+// Browser adapter for the original Electron IPC interface. The BotFather token
+// stays on the server; the full editor access key is held only in memory.
+import {cloudGet,cloudSet,localGet,localSet,loadTelegramSdk} from './telegram-storage.js';
 let accessKey='';
 const PREFS='tfr-web-preferences';
-// The launch fragment is available immediately, including before the SDK loads.
+const GRANT='tfr_emoji_read_v1';
+const EMOJI_METHODS=new Set(['getStickerSet','emojiMedia','emojiPreview']);
+let grant='';
+let grantLoad;
 function initData() {
   return window.Telegram?.WebApp?.initData ||
     new URLSearchParams(window.location.hash.slice(1).replace(/^\?/, '')).get('tgWebAppData') || '';
 }
-function prefs() { try { return JSON.parse(localStorage.getItem(PREFS)||'{}'); } catch { return {}; } }
+function prefs() { try { return JSON.parse(localGet(PREFS)||'{}'); } catch { return {}; } }
+function isGrant(value) {return typeof value==='string' && /^\d{10}\.[a-f0-9]{64}$/.test(value) && Number(value.split('.')[0])>Date.now()/1000;}
+async function getGrant() {
+  if(!initData())return '';
+  if(isGrant(grant))return grant;
+  if(!grantLoad)grantLoad=(async()=>{
+    const cloud=await cloudGet(GRANT);
+    if(isGrant(cloud)) {grant=cloud;localSet(GRANT,cloud);}
+    else if(isGrant(localGet(GRANT))) grant=localGet(GRANT);
+    return grant;
+  })();
+  return grantLoad;
+}
+async function rememberGrant(value) {
+  if(!isGrant(value))return;
+  grant=value;localSet(GRANT,value);
+  grantLoad=Promise.resolve(value);
+  await cloudSet(GRANT,value);
+}
 async function api(method,body={},key=accessKey) {
   try {
+    const telegramData=initData();
+    const emojiGrant=EMOJI_METHODS.has(method)&&!key?await getGrant():'';
     const response=await fetch('/api/telegram',{
       method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},
-      body:JSON.stringify({method,body,...((body.chat_id==='' || body.chat_id===null) && initData() ? {initData:initData()} : {})}),cache:'no-store',credentials:'same-origin'
+      body:JSON.stringify({method,body,...(telegramData&&(method==='getMe'||emojiGrant||body.chat_id===''||body.chat_id===null)?{initData:telegramData}:{}),...(emojiGrant?{emojiGrant}:{})}),cache:'no-store',credentials:'same-origin'
     });
     return await response.json();
   } catch { return {ok:false,description:'Could not reach the editor API'}; }
@@ -21,13 +44,7 @@ async function api(method,body={},key=accessKey) {
 export function installWebBridge() {
   if(window.app) return;
   document.documentElement.dataset.webEditor = 'true';
-  // Load the official SDK only in the browser, never in the Electron app.
-  if (initData()) {
-    const script=document.createElement('script');
-    script.src='https://telegram.org/js/telegram-web-app.js';
-    script.onload=()=>window.Telegram?.WebApp?.ready();
-    document.head.appendChild(script);
-  }
+  if(initData())loadTelegramSdk();
   window.app={
     platform:'web',
     canAutoChat:()=>Boolean(initData()),
@@ -41,10 +58,12 @@ export function installWebBridge() {
         const result=await api('getMe',{},settings.token.trim());
         if(!result.ok) return result;
         accessKey=settings.token.trim();
+        await rememberGrant(result.emoji_grant);
+        window.dispatchEvent(new Event('tfr-emoji-access'));
       }
       const updated={...prefs()};
       for(const k of ['chatId','lang','businessConnectionId']) if(typeof settings[k]==='string') updated[k]=settings[k].trim();
-      localStorage.setItem(PREFS,JSON.stringify(updated));
+      localSet(PREFS,JSON.stringify(updated));
       return {ok:true};
     },
     testConnection:()=>api('getMe'),

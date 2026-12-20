@@ -22,12 +22,18 @@ async function tgsJson(uri) {
 }
 export default function EmojiVisual({item}) {
   const [thumb,setThumb]=useState('');const [animation,setAnimation]=useState('');const [ready,setReady]=useState(false);const host=useRef(null);
+  const [accessVersion,setAccessVersion]=useState(0);
+  useEffect(()=>{
+    const refresh=()=>setAccessVersion(v=>v+1);
+    window.addEventListener('tfr-emoji-access',refresh);
+    return()=>window.removeEventListener('tfr-emoji-access',refresh);
+  },[]);
   useEffect(()=>{
     let active=true;setThumb('');setAnimation('');setReady(false);
     if(item.thumbnail)media(item.thumbnail,'emojiPreview').then(v=>active&&setThumb(v));
     if(item.fileId)media(item.fileId,'emojiMedia').then(v=>active&&setAnimation(v));
     return()=>{active=false;};
-  },[item.thumbnail,item.fileId]);
+  },[item.thumbnail,item.fileId,accessVersion]);
   useEffect(()=>{
     if(!animation.startsWith('data:application/x-tgsticker;')||!host.current)return;
     let mounted=true;let player;

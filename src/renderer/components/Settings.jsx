@@ -381,7 +381,7 @@ export default function Settings({
 
           {status.text && <div className={`sheet-status ${status.type}`}>{status.text}</div>}
 
-          <p className="sheet-note">{web ? 'Bot token is stored in Cloudflare Secrets. Your access key is held in memory only; reloading locks the editor.' : t('settings.security')}</p>
+          <p className="sheet-note">{web ? 'Bot token is stored in Cloudflare Secrets. Your access key is held in memory only; reloading locks sending. In Telegram, saved emoji packs keep separate read-only access for 30 days.' : t('settings.security')}</p>
           {web && settings.tokenSet && <button className="dialog-btn" onClick={() => window.app.lock()}>Lock editor</button>}
 
           <div className="sheet-actions">
