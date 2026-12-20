@@ -3,6 +3,16 @@ const MAX_BODY = 512 * 1024;
 const headers = {'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 const readOnly = new Set(['getMe','getStickerSet','emojiPreview']);
 const answer = (description, status) => Response.json({ok:false, description}, {status,headers});
+// Keep Telegram credentials confined to the intended host, and bound fetch time.
+async function telegramFetch(url, options={}, timeout=25000) {
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),timeout);
+  try {
+    return await fetch(url,{...options,redirect:'manual',signal:controller.signal});
+  } finally {
+    clearTimeout(timer);
+  }
+}
 async function matches(a,b) {
   const enc = new TextEncoder();
   const [x,y] = await Promise.all([a,b].map(v=>crypto.subtle.digest('SHA-256',enc.encode(v))));
@@ -47,14 +57,13 @@ export default {
     if(data.method==='emojiPreview') {
       if(!/^[A-Za-z0-9_-]{8,256}$/.test(data.body.file_id || '')) return answer('Invalid file ID',400);
       try {
-        const fileResponse=await fetch('https://api.telegram.org/bot'+env.TELEGRAM_BOT_TOKEN+'/getFile',{
+        const fileResponse=await telegramFetch('https://api.telegram.org/bot'+env.TELEGRAM_BOT_TOKEN+'/getFile',{
           method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({file_id:data.body.file_id}),
-          redirect:'error',signal:AbortSignal.timeout(15000)
-        });
+        },15000);
         const file=await fileResponse.json();
         const path=file.result?.file_path || '';
         if(!file.ok || !/^(?:stickers|thumbnails)\/[A-Za-z0-9_.-]+\.(?:webp|png|jpg|jpeg)$/i.test(path) || (file.result.file_size||0)>256*1024) return answer('Preview unavailable',404);
-        const image=await fetch('https://api.telegram.org/file/bot'+env.TELEGRAM_BOT_TOKEN+'/'+path,{redirect:'error',signal:AbortSignal.timeout(15000)});
+        const image=await telegramFetch('https://api.telegram.org/file/bot'+env.TELEGRAM_BOT_TOKEN+'/'+path,{},15000);
         if(!image.ok || Number(image.headers.get('content-length'))>256*1024) return answer('Preview unavailable',404);
         const buffer=new Uint8Array(await image.arrayBuffer());
         if(buffer.length>256*1024) return answer('Preview unavailable',404);
@@ -67,14 +76,20 @@ export default {
     }
     if (data.body.allow_paid_broadcast) return answer('Paid broadcasts are disabled',400);
     try {
-      const tg=await fetch('https://api.telegram.org/bot'+env.TELEGRAM_BOT_TOKEN+'/'+data.method,{
-        method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data.method==='getMe'?{}:data.method==='getStickerSet'?{name:data.body.name}:data.body),
-        redirect:'error',signal:AbortSignal.timeout(25000)
+      const tg=await telegramFetch('https://api.telegram.org/bot'+env.TELEGRAM_BOT_TOKEN+'/'+data.method,{
+        method:data.method==='getMe'?'GET':'POST',headers:{'Content-Type':'application/json'},
+        ...(data.method==='getMe'?{}:{body:JSON.stringify(data.method==='getStickerSet'?{name:data.body.name}:data.body)})
       });
-      const result=await tg.json();
+      if(tg.status>=300 && tg.status<400) return answer('Unexpected redirect from Telegram API',502);
+      let result;
+      try {result=await tg.json();} catch {return answer('Telegram returned a non-JSON response (HTTP '+tg.status+')',502);}
       // Never return the server token, including in exceptional upstream errors.
       const safe=JSON.stringify(result).split(env.TELEGRAM_BOT_TOKEN).join('[redacted]');
       return new Response(safe,{status:tg.status,headers});
-    } catch { return answer('Telegram API unavailable or timed out',502); }
+    } catch (err) {
+      const name=err?.name;
+      const detail=name==='AbortError'||name==='TimeoutError'?'request timed out':name==='TypeError'?'network request failed':'upstream request failed';
+      return answer('Telegram API: '+detail,502);
+    }
   }
 };
