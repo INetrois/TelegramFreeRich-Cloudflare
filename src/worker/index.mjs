@@ -84,6 +84,51 @@ async function readLimited(request) {
   }
   return JSON.parse(text+decoder.decode());
 }
+const MAX_PHOTO_BYTES=2*1024*1024;
+const MAX_PHOTO_TOTAL=12*1024*1024;
+// Bound the actual incoming stream before parsing multipart data, even when
+// Content-Length is absent. The worker never stores or publicly hosts photos.
+async function readPhotoForm(request) {
+  const limit=MAX_PHOTO_TOTAL+MAX_BODY;
+  if(Number(request.headers.get('content-length'))>limit)throw Error('Too large');
+  const reader=request.body?.getReader();
+  if(!reader)throw Error('Missing body');
+  let size=0;const chunks=[];
+  while(true){
+    const {done,value}=await reader.read();if(done)break;
+    size+=value.byteLength;
+    if(size>limit){await reader.cancel();throw Error('Too large');}
+    chunks.push(value);
+  }
+  const form=await new Response(new Blob(chunks),{headers:{'Content-Type':request.headers.get('Content-Type')}}).formData();
+  const payload=form.get('payload');
+  if(form.getAll('payload').length!==1||typeof payload!=='string'||new TextEncoder().encode(payload).length>MAX_BODY)throw Error('Invalid payload');
+  const data=JSON.parse(payload);
+  if(!['sendRichMessage','editMessageText'].includes(data?.method)||typeof data?.body?.rich_message?.html!=='string'||data.body.rich_message.media!==undefined||data.body.rich_message.markdown!==undefined||data.body.rich_message.blocks!==undefined)throw Error('Invalid photo request');
+  const photos=new Map();let total=0;
+  for(const [key,file] of form) {
+    if(key==='payload')continue;
+    const match=/^photo_([a-f0-9]{32})$/.exec(key);
+    if(!match||photos.has(match[1])||!(file instanceof Blob)||file.type!=='image/jpeg'||file.size<4||file.size>MAX_PHOTO_BYTES)throw Error('Invalid photo');
+    const magic=new Uint8Array(await file.slice(0,3).arrayBuffer());
+    if(magic[0]!==255||magic[1]!==216||magic[2]!==255)throw Error('Invalid JPEG');
+    total+=file.size;
+    if(total>MAX_PHOTO_TOTAL||photos.size>=10)throw Error('Too many photos');
+    photos.set(match[1],file);
+  }
+  const ids=new Set([...data.body.rich_message.html.matchAll(/<img src="tg:\/\/photo\?id=([a-f0-9]{32})"\/>/g)].map(m=>m[1]));
+  if(!photos.size||ids.size!==photos.size||[...photos.keys()].some(id=>!ids.has(id)))throw Error('Photo missing from message');
+  return {data,photos};
+}
+function telegramPhotoForm(body,photos) {
+  const form=new FormData();
+  const media=[...photos.keys()].map(id=>({id,media:{type:'photo',media:'attach://photo_'+id}}));
+  for(const [key,value] of Object.entries({...body,rich_message:{...body.rich_message,media}})){
+    form.set(key,typeof value==='string'?value:JSON.stringify(value));
+  }
+  for(const [id,file] of photos)form.append('photo_'+id,file,id+'.jpg');
+  return form;
+}
 export default {
   async fetch(request,env) {
     const url=new URL(request.url);
@@ -95,9 +140,15 @@ export default {
     if(origin && origin!==url.origin) return answer('Cross-origin requests forbidden',403);
     const key=request.headers.get('Authorization') || '';
     const keyValid=key.startsWith('Bearer ') && key.length<=1024 && await matches(key.slice(7),env.EDITOR_ACCESS_KEY);
-    if(!(request.headers.get('Content-Type')||'').startsWith('application/json')) return answer('JSON required',415);
-    let data;
-    try { data=await readLimited(request); } catch { return answer('Invalid or oversized JSON body',400); }
+    const contentType=request.headers.get('Content-Type')||'';
+    const multipart=contentType.startsWith('multipart/form-data;');
+    if(!multipart&&!contentType.startsWith('application/json'))return answer('JSON or multipart form required',415);
+    if(multipart&&!keyValid)return answer('Invalid access key',401);
+    let data,photos;
+    try {
+      if(multipart)({data,photos}=await readPhotoForm(request));
+      else data=await readLimited(request);
+    } catch {return answer(multipart?'Invalid photo upload (up to 10 JPEG photos, 12 MB total)':'Invalid or oversized JSON body',400);}
     if(!data || !METHODS.has(data.method) || !data.body || typeof data.body!=='object' || Array.isArray(data.body)) return answer('Invalid method or body',400);
     if(!keyValid && !(emojiMethods.has(data.method) && await validEmojiGrant(data,env))) return answer('Invalid access key; unlock Settings to restore emoji access',401);
     if(data.method==='configureMenu') {
@@ -147,8 +198,9 @@ export default {
     if (data.body.allow_paid_broadcast) return answer('Paid broadcasts are disabled',400);
     try {
       const tg=await telegramFetch('https://api.telegram.org/bot'+env.TELEGRAM_BOT_TOKEN+'/'+data.method,{
-        method:data.method==='getMe'?'GET':'POST',headers:{'Content-Type':'application/json'},
-        ...(data.method==='getMe'?{}:{body:JSON.stringify(data.method==='getStickerSet'?{name:data.body.name}:data.body)})
+        method:data.method==='getMe'?'GET':'POST',
+        ...(photos?{body:telegramPhotoForm(data.body,photos)}:{headers:{'Content-Type':'application/json'},
+        ...(data.method==='getMe'?{}:{body:JSON.stringify(data.method==='getStickerSet'?{name:data.body.name}:data.body)})})
       });
       if(tg.status>=300 && tg.status<400) return answer('Unexpected redirect from Telegram API',502);
       let result;

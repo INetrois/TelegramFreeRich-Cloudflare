@@ -18,6 +18,7 @@
 
 /* global DOMParser */
 
+import { localPhoto } from './local-photos.js';
 import { readButtonRow, buildKeyboard } from './message-buttons.js';
 
 /** Documented limits for a single rich message. */
@@ -150,6 +151,7 @@ export function serializeEditorHtml(editorHtml, options = {}) {
     media: 0,
     checklist: [],
     inlineChecklist: !!options.inlineChecklist,
+    uploads:new Map(),
   };
   const html = root ? childrenToHtml(root, state) : '';
   const text = root ? root.textContent || '' : '';
@@ -161,6 +163,7 @@ export function serializeEditorHtml(editorHtml, options = {}) {
     blocks: state.blocks,
     media: state.media,
     chars: text.length,
+    ...(state.uploads.size?{uploads:[...state.uploads.values()]}:{}),
   };
 }
 
@@ -292,7 +295,10 @@ function nodeToHtml(node, state, inlineOnly) {
   }
 
   if (tag === 'IMG') {
-    const src = safeUrl(el.getAttribute('src') || '', MEDIA_SCHEMES);
+    const raw=el.getAttribute('src')||'';
+    const photo=localPhoto(raw);
+    if(photo)state.uploads.set(photo.id,photo);
+    const src = photo?'tg://photo?id='+photo.id:safeUrl(raw, MEDIA_SCHEMES);
     if (!src) return '';
     state.blocks += 1;
     state.media += 1;

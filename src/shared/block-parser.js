@@ -8,6 +8,7 @@
  * @module shared/block-parser
  */
 
+import { localPhoto } from './local-photos.js';
 import { readButtonRow } from './message-buttons.js';
 import { BlockType } from './block-types.js';
 import { hasFormatting, parseInlineSegments, segmentsToText } from './inline-parser.js';
@@ -125,7 +126,7 @@ export function parseBlockElement(el) {
     case BlockType.PHOTO:
       return {
         type: BlockType.PHOTO,
-        url: mediaUrl(el.getAttribute('src')),
+        url: localPhoto(el.getAttribute('src')) ? el.getAttribute('src') : mediaUrl(el.getAttribute('src')),
         caption: el.getAttribute('data-caption') || el.getAttribute('alt') || '',
         credit: el.getAttribute('data-credit') || '',
       };

@@ -135,7 +135,7 @@ function Shell({ lang, onLangChange }) {
     });
   }, [notify]);
 
-  const ctx = useMemo(() => ({ askText, askLink, notify }), [askText, askLink, notify]);
+  const ctx = useMemo(() => ({ askText, askLink, notify, photoNotice:toast }), [askText, askLink, notify, toast]);
 
   /* ── send ── */
 
@@ -186,6 +186,12 @@ function Shell({ lang, onLangChange }) {
       const businessId = settings.businessConnectionId || '';
       const asChecklist = !!businessId && (automatic || isPrivateChatId(settings.chatId));
       const message = serializeEditorHtml(html, { inlineChecklist: !asChecklist });
+      if (message.uploads?.length && mode === 'draft') {
+        toast('Фото з галереї доступні в режимі Rich або Edit, а не Draft.', 'error');setSending(false);return;
+      }
+      if (message.uploads?.length && (message.uploads.length>10 || message.uploads.reduce((n,p)=>n+p.blob.size,0)>12*1024*1024)) {
+        toast('До 10 фото, сумарно до 12 МБ.', 'error');setSending(false);return;
+      }
       const limits = checkLimits(message);
       if (!limits.ok) {
         notify(`toast.limit.${limits.reason}`, 'error');
@@ -236,19 +242,20 @@ function Shell({ lang, onLangChange }) {
 
       if (message.html) {
         const options = { isRtl, ...(window.app?.platform === 'web' ? {keyboard} : {}) };
+        const send=(method,body)=>message.uploads?.length?window.app.apiWithPhotos(method,body,message.uploads):window.app.api(method,body);
         let result;
         if (mode === 'draft') {
-          result = await window.app.api(
+          result = await send(
             'sendRichMessageDraft',
             buildDraftBody(message.html, settings.chatId, DRAFT_ID, options),
           );
         } else if (mode === 'edit') {
-          result = await window.app.api(
+          result = await send(
             'editMessageText',
             buildEditBody(message.html, settings.chatId, settings.editId, options),
           );
         } else {
-          result = await window.app.api(
+          result = await send(
             'sendRichMessage',
             buildRichMessageBody(message.html, settings.chatId, options),
           );

@@ -37,6 +37,8 @@ import {
   insertLink,
   insertTable,
 } from '../lib/editor-actions.js';
+import { insertSelectedPhotos } from '../lib/photo-picker.js';
+import { MAX_PHOTOS } from '../../shared/local-photos.js';
 import { useI18n } from '../i18n/index.js';
 
 /**
@@ -87,6 +89,17 @@ export default function Toolbar({ editor, ctx, keyboard, setKeyboard }) {
   const styleRef = useRef(null);
   const listRef = useRef(null);
   const mediaRef = useRef(null);
+  const photoInput = useRef(null);
+  const [photoBusy,setPhotoBusy]=useState(false);
+  const choosePhotos=async(event)=>{
+    const files=Array.from(event.target.files||[]);event.target.value='';
+    if(!files.length||!editor)return;
+    if(files.length>MAX_PHOTOS){ctx.photoNotice('Максимум 10 фото за раз.', 'error');return;}
+    setPhotoBusy(true);
+    try{await insertSelectedPhotos(editor,files);}
+    catch(error){ctx.photoNotice(error.message||'Не вдалося додати фото.', 'error');}
+    finally{setPhotoBusy(false);}
+  };
 
   const close = useCallback(() => setMenu(null), []);
   const toggle = useCallback((id) => setMenu((prev) => (prev === id ? null : id)), []);
@@ -141,6 +154,7 @@ export default function Toolbar({ editor, ctx, keyboard, setKeyboard }) {
       </div>
 
       <div className="tb-group">
+      {window.app?.platform === 'web' && <><input ref={photoInput} type="file" accept="image/*" multiple hidden onChange={choosePhotos}/><TbButton icon={ImageIcon} label={photoBusy?'Обробка фото…':'Фото з галереї'} disabled={photoBusy||!editor} onClick={()=>{close();photoInput.current?.click();}}/></>}
       {window.app?.platform === 'web' && <button type="button" className="tb-btn" aria-label="Custom emoji" title="Custom emoji" onClick={()=>{close();setEmojiOpen(true);}} disabled={!editor}>☺</button>}
       {window.app?.platform === 'web' && <button type="button" className="tb-btn" aria-label="Кнопки" title="Кнопки" onClick={()=>{close();setButtonOpen(true);}} disabled={!editor}>▣</button>}
       </div>
@@ -183,7 +197,7 @@ export default function Toolbar({ editor, ctx, keyboard, setKeyboard }) {
         <TbButton
           buttonRef={mediaRef}
           icon={ImageIcon}
-          label={t('toolbar.media')}
+          label={window.app?.platform==='web'?'Медіа за посиланням':t('toolbar.media')}
           active={menu === 'media'}
           onClick={() => toggle('media')}
         />

@@ -49,6 +49,16 @@ export function installWebBridge() {
     platform:'web',
     canAutoChat:()=>Boolean(initData()),
     api,
+    apiWithPhotos:async(method,body,photos)=>{
+      try {
+        const telegramData=initData();
+        const form=new FormData();
+        form.set('payload',JSON.stringify({method,body,...(telegramData?{initData:telegramData}:{})}));
+        for(const photo of photos)form.append('photo_'+photo.id,photo.blob,photo.id+'.jpg');
+        const response=await fetch('/api/telegram',{method:'POST',headers:{Authorization:'Bearer '+accessKey},body:form,cache:'no-store',credentials:'same-origin'});
+        return await response.json();
+      }catch{return {ok:false,description:'Не вдалося завантажити фото.'};}
+    },
     emojiPack:name=>api('getStickerSet',{name}),
     emojiPreview:file_id=>api('emojiPreview',{file_id}),
     emojiMedia:file_id=>api('emojiMedia',{file_id}),

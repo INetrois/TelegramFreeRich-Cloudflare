@@ -142,3 +142,35 @@ test('emoji-only grant survives relaunch but cannot send, configure or authorize
   assert.equal((await worker.fetch(pack(),{...env,EDITOR_ACCESS_KEY:'b'.repeat(48)})).status,401);
   assert.equal((await (await worker.fetch(make('getMe',{},'','',KEY),env)).json()).emoji_grant,undefined);
 });
+
+test('gallery photos are forwarded as Telegram multipart attachments for rich send and edit',async(t)=>{
+  const id='a'.repeat(32);
+  const jpeg=new Uint8Array([255,216,255,224,1,2,255,217]);
+  const html='<p>Photo</p><img src="tg://photo?id='+id+'"/>';
+  const make=(method='sendRichMessage',key=KEY,body={chat_id:'@channel',rich_message:{html}},file=new Blob([jpeg],{type:'image/jpeg'}),field='photo_'+id)=>{
+    const form=new FormData();
+    form.set('payload',JSON.stringify({method,body}));
+    form.append(field,file,'photo.jpg');
+    return new Request('https://test.example/api/telegram',{method:'POST',headers:{Authorization:'Bearer '+key},body:form});
+  };
+  let calls=0;
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    calls++;
+    assert.ok(url.endsWith('/sendRichMessage')||url.endsWith('/editMessageText'));
+    const form=options.body;
+    assert.ok(form instanceof FormData);
+    assert.equal(form.get('chat_id'),'@channel');
+    assert.deepEqual(JSON.parse(form.get('rich_message')),{html,media:[{id,media:{type:'photo',media:'attach://photo_'+id}}]});
+    assert.deepEqual(new Uint8Array(await form.get('photo_'+id).arrayBuffer()),jpeg);
+    return Response.json({ok:true,result:{message_id:123}});
+  });
+  assert.equal((await worker.fetch(make(),env)).status,200);
+  assert.equal((await worker.fetch(make('editMessageText',KEY,{chat_id:'@channel',message_id:123,rich_message:{html}}),env)).status,200);
+  assert.equal((await worker.fetch(make('sendRichMessage','wrong'),env)).status,401);
+  assert.equal((await worker.fetch(make('sendRichMessageDraft'),env)).status,400);
+  assert.equal((await worker.fetch(make('sendRichMessage',KEY,{chat_id:'@channel',rich_message:{html:'<p>Missing photo</p>'}}),env)).status,400);
+  assert.equal((await worker.fetch(make('sendRichMessage',KEY,undefined,new Blob(['not jpeg'],{type:'image/jpeg'})),env)).status,400);
+  assert.equal((await worker.fetch(make('sendRichMessage',KEY,undefined,new Blob([new Uint8Array(2*1024*1024+1)],{type:'image/jpeg'})),env)).status,400);
+  assert.equal((await worker.fetch(make('sendRichMessage',KEY,undefined,undefined,'unexpected'),env)).status,400);
+  assert.equal(calls,2);
+});

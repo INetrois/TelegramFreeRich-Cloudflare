@@ -42,6 +42,7 @@ import {
   QuoteAttribution,
   Spoiler,
 } from './extensions.js';
+import { localPhoto } from '../../shared/local-photos.js';
 import { MEDIA_SCHEMES, safeUrl } from '../../shared/html-serializer.js';
 
 /**
@@ -59,7 +60,8 @@ const SafeImage = Image.extend({
       {
         tag: this.options.allowBase64 ? 'img[src]' : 'img[src]:not([src^="data:"])',
         getAttrs: (el) => {
-          const src = safeUrl(el.getAttribute('src'), MEDIA_SCHEMES);
+          const raw=el.getAttribute('src');
+          const src = localPhoto(raw)?raw:safeUrl(raw, MEDIA_SCHEMES);
           return src ? { src } : false;
         },
       },
