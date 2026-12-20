@@ -62,3 +62,21 @@ test('animated emoji media stays behind authenticated API and supports TGS files
   assert.deepEqual(await response.json(),{ok:true,result:'data:application/x-tgsticker;base64,AQID'});
   assert.equal((await worker.fetch(req('emojiMedia',{file_id:'fileId_123'},'bad'),env)).status,401);
 });
+test('configureMenu only configures the fixed web app on production',async(t)=>{
+  let calls=0;
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    calls++;
+    if(url.endsWith('setChatMenuButton')){
+      assert.deepEqual(JSON.parse(opts.body),{menu_button:{type:'web_app',text:'Редактор',web_app:{url:'https://telegramfreerich-cloudflare.netrois.workers.dev/'}}});
+      return Response.json({ok:true,result:true});
+    }
+    assert.ok(url.endsWith('getChatMenuButton'));
+    return Response.json({ok:true,result:{type:'web_app',text:'Редактор',web_app:{url:'https://telegramfreerich-cloudflare.netrois.workers.dev/'}}});
+  });
+  const make=(body={},key=KEY)=>new Request('https://telegramfreerich-cloudflare.netrois.workers.dev/api/telegram',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},body:JSON.stringify({method:'configureMenu',body})});
+  assert.equal((await worker.fetch(req('configureMenu'),env)).status,400);
+  assert.equal((await worker.fetch(make({url:'https://evil.example'}),env)).status,400);
+  assert.equal((await worker.fetch(make({},'wrong'),env)).status,401);
+  assert.equal((await worker.fetch(make(),env)).status,200);
+  assert.equal(calls,2);
+});
