@@ -37,6 +37,7 @@ import {
 } from '../shared/html-serializer.js';
 import { DEFAULT_LANG, DEFAULT_THEME } from '../shared/constants.js';
 import { insertLink } from './lib/editor-actions.js';
+import { emojiDelivery } from './lib/emoji-packs.js';
 
 const THEME_KEY = 'tfr-theme';
 const LANG_KEY = 'tfr-lang';
@@ -246,10 +247,15 @@ function Shell({ lang, onLangChange }) {
         }
 
         if (result.ok) {
-          notify(
-            mode === 'draft' ? 'toast.draftSent' : mode === 'edit' ? 'toast.edited' : 'toast.sent',
-            'success',
-          );
+          const emojiStatus = emojiDelivery(message.html, result.result);
+          if (emojiStatus && emojiStatus.kept < emojiStatus.requested) {
+            toast(`Message sent, but Telegram returned only ${emojiStatus.kept}/${emojiStatus.requested} custom emoji. Check the bot's Telegram Premium / Fragment eligibility and target chat.`, 'error');
+          } else {
+            notify(
+              mode === 'draft' ? 'toast.draftSent' : mode === 'edit' ? 'toast.edited' : 'toast.sent',
+              'success',
+            );
+          }
         } else {
           toast(`${tRef.current('toast.networkError')}: ${result.description}`, 'error');
         }
