@@ -71,7 +71,7 @@ export default function EmojiPicker({editor,onClose}) {
           </div>
           <button className="dialog-btn" onClick={()=>{const next=packs.filter(p=>p.name!==selected);save(next);setSelected(next[0]?.name||'');setPage(0);}}>Remove pack</button>
         </>}
-        <p className="sheet-note">Telegram may restrict custom emoji sending depending on your bot and chat. Static thumbnails are used where available.</p>
+        <p className="sheet-note">Importing a pack does not grant sending rights. Telegram may replace custom emoji with standard emoji depending on the bot, its owner’s Premium status, Fragment username and destination chat. Static thumbnails are previews only.</p>
       </div>
     </div>
   </div>,document.body);
