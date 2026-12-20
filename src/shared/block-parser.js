@@ -8,6 +8,7 @@
  * @module shared/block-parser
  */
 
+import { readButtonRow } from './message-buttons.js';
 import { BlockType } from './block-types.js';
 import { hasFormatting, parseInlineSegments, segmentsToText } from './inline-parser.js';
 import { MEDIA_SCHEMES, safeUrl } from './html-serializer.js';
@@ -58,6 +59,11 @@ function textContentOf(el) {
  */
 export function parseBlockElement(el) {
   const tag = el.tagName;
+
+  if (tag === 'DIV' && el.hasAttribute('data-button-row')) {
+    const buttons=readButtonRow(el.getAttribute('data-button-row'));
+    return buttons.length ? {type:'buttonRow',buttons} : null;
+  }
 
   // Custom DIV-based blocks emitted by the editor extensions.
   if (tag === 'DIV' && el.classList) {

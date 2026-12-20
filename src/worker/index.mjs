@@ -21,6 +21,32 @@ async function matches(a,b) {
   for(let i=0;i<u.length;i++) diff |= u[i]^v[i];
   return diff===0;
 }
+// Never trust initDataUnsafe or a user id supplied by the browser.
+async function verifiedTelegramUser(initData, token) {
+  if (typeof initData !== 'string' || !initData || initData.length > 16000) return null;
+  try {
+    const params = new URLSearchParams(initData);
+    const entries = [...params];
+    if (new Set(entries.map(([key])=>key)).size !== entries.length) return null;
+    const hash = params.get('hash') || '';
+    const authDate = Number(params.get('auth_date'));
+    const now = Math.floor(Date.now()/1000);
+    if (!/^[a-f0-9]{64}$/.test(hash) || !Number.isSafeInteger(authDate) ||
+        authDate < now-86400 || authDate > now+60) return null;
+    const check = entries.filter(([key])=>key!=='hash').sort(([a],[b])=>a<b?-1:a>b?1:0).map(([key,value])=>key+'='+value).join('\n');
+    const enc = new TextEncoder();
+    async function hmac(key, value) {
+      const imported = await crypto.subtle.importKey('raw',key,{name:'HMAC',hash:'SHA-256'},false,['sign']);
+      return new Uint8Array(await crypto.subtle.sign('HMAC',imported,enc.encode(value)));
+    }
+    const secret = await hmac(enc.encode('WebAppData'),token);
+    const digest = await hmac(secret,check);
+    const expected = Array.from(digest,v=>v.toString(16).padStart(2,'0')).join('');
+    if (!await matches(hash,expected)) return null;
+    const id=JSON.parse(params.get('user')||'null')?.id;
+    return Number.isSafeInteger(id) && id>0 ? id : null;
+  } catch { return null; }
+}
 async function readLimited(request) {
   if (Number(request.headers.get('content-length')) > MAX_BODY) throw new Error('Too large');
   const reader=request.body?.getReader();
@@ -65,7 +91,14 @@ export default {
         return Response.json({ok:true,result:menu},{headers});
       } catch {return answer('Unable to verify Telegram menu',502);}
     }
-    if(!readOnly.has(data.method) && !/^(?:-?\d+|@[A-Za-z0-9_]{5,})$/.test(String(data.body.chat_id??''))) return answer('Invalid chat ID',400);
+    if(!readOnly.has(data.method)) {
+      if(data.body.chat_id===undefined || data.body.chat_id===null || data.body.chat_id==='') {
+        const id=await verifiedTelegramUser(data.initData,env.TELEGRAM_BOT_TOKEN);
+        if(!id) return answer('Open the editor from the bot menu or enter a Chat ID. Telegram session missing or expired.',400);
+        data.body.chat_id=id;
+      }
+      if(!/^(?:-?\d+|@[A-Za-z0-9_]{5,})$/.test(String(data.body.chat_id))) return answer('Invalid chat ID',400);
+    }
     if(data.method==='getStickerSet' && !/^[A-Za-z0-9_]{1,64}$/.test(data.body.name || '')) return answer('Invalid emoji pack',400);
     if(data.method==='emojiPreview' || data.method==='emojiMedia') {
       if(!/^[A-Za-z0-9_-]{8,256}$/.test(data.body.file_id || '')) return answer('Invalid file ID',400);

@@ -18,7 +18,10 @@
 
 /* global DOMParser */
 
+import { readButtonRow, buildKeyboard } from './message-buttons.js';
+
 /** Documented limits for a single rich message. */
+
 export const LIMITS = Object.freeze({
   CHARS: 32768,
   BLOCKS: 500,
@@ -185,6 +188,16 @@ function nodeToHtml(node, state, inlineOnly) {
 
   const el = /** @type {Element} */ (node);
   const tag = el.tagName;
+
+  if (tag === 'DIV' && el.hasAttribute('data-button-row')) {
+    const row = readButtonRow(el.getAttribute('data-button-row'));
+    if (!row.length || inlineOnly) return '';
+    state.blocks += 1;
+    return '<tg-button-row>' + row.map(b => '<tg-button type="' + b.type + '"' +
+      (b.style ? ' style="' + b.style + '"' : '') +
+      (b.type === 'url' ? ' url="' : ' text="') + escapeAttr(b.value) + '">' +
+      escapeText(b.label) + '</tg-button>').join('') + '</tg-button-row>';
+  }
 
   // ── inline ──
   if (INLINE_MAP[tag]) {
@@ -474,7 +487,8 @@ export function buildInputRichMessage(html, options = {}) {
  * @returns {object}
  */
 export function buildRichMessageBody(html, chatId, options = {}) {
-  return { chat_id: chatId, rich_message: buildInputRichMessage(html, options) };
+  return { chat_id: chatId, rich_message: buildInputRichMessage(html, options),
+    ...(options.keyboard?.length ? {reply_markup:buildKeyboard(options.keyboard)} : {}) };
 }
 
 /**
@@ -488,7 +502,7 @@ export function buildRichMessageBody(html, chatId, options = {}) {
  */
 export function buildDraftBody(html, chatId, draftId, options = {}) {
   return {
-    chat_id: Number(chatId),
+    chat_id: chatId === '' ? '' : Number(chatId),
     draft_id: draftId,
     rich_message: buildInputRichMessage(html, options),
   };
@@ -506,6 +520,7 @@ export function buildEditBody(html, chatId, messageId, options = {}) {
   return {
     chat_id: chatId,
     message_id: Number(messageId) || messageId,
+    ...(options.keyboard !== undefined ? {reply_markup:buildKeyboard(options.keyboard)} : {}),
     rich_message: buildInputRichMessage(html, options),
   };
 }

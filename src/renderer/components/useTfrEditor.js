@@ -29,6 +29,7 @@ import Superscript from '@tiptap/extension-superscript';
 
 import {
   CustomEmoji,
+  ButtonRow,
   Details,
   Footer,
   GalleryBlock,
@@ -99,6 +100,7 @@ export default function useTfrEditor({ placeholder, onUpdate, t }) {
       Placeholder.configure({ placeholder }),
       Spoiler,
       CustomEmoji,
+      ButtonRow,
       InlineMath,
       PullQuote,
       QuoteAttribution,

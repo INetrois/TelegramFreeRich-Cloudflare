@@ -80,3 +80,29 @@ test('configureMenu only configures the fixed web app on production',async(t)=>{
   assert.equal((await worker.fetch(make(),env)).status,200);
   assert.equal(calls,2);
 });
+
+test('verified Telegram session resolves empty chat ID; unsigned and stale sessions fail',async(t)=>{
+  const {createHmac}=await import('node:crypto');
+  const sign=(date,id=123456789)=>{
+    const params=new URLSearchParams({auth_date:String(date),user:JSON.stringify({id,first_name:'Test'}),query_id:'abc'});
+    const secret=createHmac('sha256','WebAppData').update(TOKEN).digest();
+    const check=[...params].sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>k+'='+v).join('\n');
+    params.set('hash',createHmac('sha256',secret).update(check).digest('hex'));
+    return params.toString();
+  };
+  const make=(initData,chat_id='')=>new Request('https://test.example/api/telegram',{method:'POST',headers:{Authorization:'Bearer '+KEY,'Content-Type':'application/json'},body:JSON.stringify({method:'sendRichMessage',body:{chat_id,rich_message:{html:'<p>Test</p>'}},initData})});
+  let calls=0;
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    calls++;
+    assert.equal(JSON.parse(opts.body).chat_id,123456789);
+    assert.ok(!('initData' in JSON.parse(opts.body)));
+    return Response.json({ok:true});
+  });
+  const now=Math.floor(Date.now()/1000), valid=sign(now);
+  assert.equal((await worker.fetch(make(valid),env)).status,200);
+  assert.equal((await worker.fetch(make(valid.replace('123456789','123456780')),env)).status,400);
+  assert.equal((await worker.fetch(make(sign(now-90000)),env)).status,400);
+  assert.equal((await worker.fetch(make(''),env)).status,400);
+  assert.equal((await worker.fetch(make(valid+'&user=%7B%22id%22%3A42%7D'),env)).status,400);
+  assert.equal(calls,1);
+});

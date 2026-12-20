@@ -17,7 +17,7 @@ import { EditorContent } from '@tiptap/react';
 
 import BottomBar from './components/BottomBar.jsx';
 import { DialogProvider, useDialogs } from './components/Dialog.jsx';
-import Preview from './components/Preview.jsx';
+import Preview, { MessageButtonRow } from './components/Preview.jsx';
 import Settings from './components/Settings.jsx';
 import TitleBar from './components/TitleBar.jsx';
 import { ToastProvider, useToast } from './components/Toast.jsx';
@@ -68,6 +68,7 @@ function Shell({ lang, onLangChange }) {
   const [html, setHtml] = useState('');
   const [charCount, setCharCount] = useState(0);
   const [mode, setMode] = useState('rich');
+  const [keyboard,setKeyboard] = useState([]);
   const [sending, setSending] = useState(false);
 
   const tRef = useRef(t);
@@ -145,7 +146,8 @@ function Shell({ lang, onLangChange }) {
       setSettingsOpen(true);
       return;
     }
-    if (!settings.chatId) {
+    const automatic = !settings.chatId && !!window.app?.canAutoChat?.();
+    if (!settings.chatId && !automatic) {
       notify('toast.setChatId', 'error');
       setSettingsOpen(true);
       return;
@@ -163,8 +165,13 @@ function Shell({ lang, onLangChange }) {
       return;
     }
 
+    if (mode === 'draft' && keyboard.length) {
+      toast('Кнопки під повідомленням доступні в режимі надсилання або редагування.', 'error');
+      return;
+    }
+
     // Drafts stream into a private chat only, and need a non-zero draft_id.
-    if (mode === 'draft' && !isPrivateChatId(settings.chatId)) {
+    if (mode === 'draft' && !automatic && !isPrivateChatId(settings.chatId)) {
       notify('toast.draftPrivateOnly', 'error');
       return;
     }
@@ -177,7 +184,7 @@ function Shell({ lang, onLangChange }) {
       // bot acting for a connected business account in a private chat — so it
       // is used exactly when both of those hold.
       const businessId = settings.businessConnectionId || '';
-      const asChecklist = !!businessId && isPrivateChatId(settings.chatId);
+      const asChecklist = !!businessId && (automatic || isPrivateChatId(settings.chatId));
       const message = serializeEditorHtml(html, { inlineChecklist: !asChecklist });
       const limits = checkLimits(message);
       if (!limits.ok) {
@@ -193,6 +200,7 @@ function Shell({ lang, onLangChange }) {
       }
 
       if (asChecklist && message.checklist.length > 0) {
+        if (keyboard.length) { toast('Кнопки під повідомленням несумісні з інтерактивним чеклістом.', 'error'); setSending(false); return; }
         const valid = checkChecklist(message.checklist);
         if (!valid.ok) {
           notify(`toast.checklist.${valid.reason}`, 'error');
@@ -227,7 +235,7 @@ function Shell({ lang, onLangChange }) {
       }
 
       if (message.html) {
-        const options = { isRtl };
+        const options = { isRtl, ...(window.app?.platform === 'web' ? {keyboard} : {}) };
         let result;
         if (mode === 'draft') {
           result = await window.app.api(
@@ -266,10 +274,10 @@ function Shell({ lang, onLangChange }) {
       notify('toast.networkError', 'error');
     }
     setSending(false);
-  }, [settings, html, mode, isRtl, notify, toast, askText]);
+  }, [settings, html, mode, isRtl, notify, toast, askText, keyboard]);
 
   const handleClear = useCallback(async () => {
-    if (charCount === 0 && !html.trim()) return;
+    if (charCount === 0 && !html.trim() && !keyboard.length) return;
     const ok = await confirm({
       titleKey: 'dialog.clearTitle',
       bodyKey: 'dialog.clearBody',
@@ -279,9 +287,10 @@ function Shell({ lang, onLangChange }) {
     if (!ok || !editor) return;
     editor.chain().focus().clearContent(true).run();
     setHtml('');
+    setKeyboard([]);
     setCharCount(0);
     notify('toast.cleared');
-  }, [charCount, html, confirm, editor, notify]);
+  }, [charCount, html, confirm, editor, notify, keyboard]);
 
   /* ── shortcuts ── */
 
@@ -321,14 +330,15 @@ function Shell({ lang, onLangChange }) {
         onOpenSettings={() => setSettingsOpen(true)}
       />
 
-      <Toolbar editor={editor} ctx={ctx} />
+      <Toolbar editor={editor} ctx={ctx} keyboard={keyboard} setKeyboard={setKeyboard} />
 
       <main className={`workspace${previewOpen ? ' with-preview' : ''}`}>
         <div className="editor-pane" dir={isRtl ? 'rtl' : 'ltr'}>
           <EditorContent editor={editor} />
           <TableBubble editor={editor} />
+          {!!keyboard.length && <div className="editor-keyboard"><small>Кнопки під повідомленням</small>{keyboard.map((buttons,i)=><MessageButtonRow key={i} buttons={buttons}/>)}</div>}
         </div>
-        {previewOpen && <Preview html={html} isRtl={isRtl} onClose={() => setPreviewOpen(false)} />}
+        {previewOpen && <Preview html={html} keyboard={keyboard} isRtl={isRtl} onClose={() => setPreviewOpen(false)} />}
       </main>
 
       <BottomBar

@@ -197,10 +197,15 @@ function renderText(block) {
  * @param {number} index
  * @returns {React.ReactNode}
  */
+export function MessageButtonRow({buttons}) {
+  return <div className="message-button-row">{buttons.map((b,i)=><span key={i} className={'message-button '+b.style}>{b.label}{b.type==='url'?' ↗':' ⧉'}</span>)}</div>;
+}
+
 function renderBlock(block, index) {
   const key = `${block.type}-${index}`;
 
   switch (block.type) {
+    case 'buttonRow': return <MessageButtonRow key={key} buttons={block.buttons}/>;
     case BlockType.PARAGRAPH:
       return <p key={key}>{renderText(block)}</p>;
 
@@ -356,7 +361,7 @@ function renderBlock(block, index) {
 /**
  * @param {{ html: string, isRtl: boolean, onClose: () => void }} props
  */
-export default function Preview({ html, isRtl, onClose }) {
+export default function Preview({ html, isRtl, onClose, keyboard=[] }) {
   const { t } = useI18n();
 
   const blocks = useMemo(() => {
@@ -390,9 +395,9 @@ export default function Preview({ html, isRtl, onClose }) {
         {blocks.length === 0 ? (
           <p className="preview-empty">{t('preview.empty')}</p>
         ) : (
-          <div className="bubble" dir={isRtl ? 'rtl' : 'ltr'}>
+          <div className="message-preview-stack"><div className="bubble" dir={isRtl ? 'rtl' : 'ltr'}>
             {blocks.map(renderBlock)}
-          </div>
+          </div>{keyboard.map((buttons,i)=><MessageButtonRow key={i} buttons={buttons}/>)}</div>
         )}
       </div>
     </aside>

@@ -15,6 +15,7 @@
 import { useCallback, useRef, useState } from 'react';
 import ActionMenu from './ActionMenu.jsx';
 import Popover from './Popover.jsx';
+import ButtonPicker from './ButtonPicker.jsx';
 import EmojiPicker from './EmojiPicker.jsx';
 import {
   BoldIcon,
@@ -77,9 +78,10 @@ function TbButton({
 /**
  * @param {{ editor: object|null, ctx: object }} props
  */
-export default function Toolbar({ editor, ctx }) {
+export default function Toolbar({ editor, ctx, keyboard, setKeyboard }) {
   const { t } = useI18n();
   const [menu, setMenu] = useState(null);
+  const [buttonOpen,setButtonOpen] = useState(false);
   const [emojiOpen,setEmojiOpen] = useState(false);
   const formattingRef = useRef(null);
   const styleRef = useRef(null);
@@ -139,6 +141,11 @@ export default function Toolbar({ editor, ctx }) {
       </div>
 
       <div className="tb-group">
+      {window.app?.platform === 'web' && <button type="button" className="tb-btn" aria-label="Custom emoji" title="Custom emoji" onClick={()=>{close();setEmojiOpen(true);}} disabled={!editor}>☺</button>}
+      {window.app?.platform === 'web' && <button type="button" className="tb-btn" aria-label="Кнопки" title="Кнопки" onClick={()=>{close();setButtonOpen(true);}} disabled={!editor}>▣</button>}
+      </div>
+
+      <div className="tb-group">
         <TbButton
           buttonRef={formattingRef}
           icon={TextStyleIcon}
@@ -187,7 +194,7 @@ export default function Toolbar({ editor, ctx }) {
         />
       </div>
 
-      {window.app?.platform === 'web' && <button type="button" className="tb-btn" aria-label="Custom emoji" title="Custom emoji" onClick={()=>{close();setEmojiOpen(true);}} disabled={!editor}>☺</button>}
+      {buttonOpen && <ButtonPicker editor={editor} keyboard={keyboard} setKeyboard={setKeyboard} onClose={()=>setButtonOpen(false)}/>}
       {emojiOpen && <EmojiPicker editor={editor} onClose={()=>setEmojiOpen(false)}/>}
 
       {menus.map((config) => (

@@ -8,6 +8,7 @@
  * @module components/extensions
  */
 
+import { normalizeButtonRow, readButtonRow } from '../../shared/message-buttons.js';
 import { Extension, Mark, Node, mergeAttributes } from '@tiptap/core';
 import { ReactNodeViewRenderer } from '@tiptap/react';
 import { EmojiNodeView } from './EmojiVisual.jsx';
@@ -700,4 +701,21 @@ export const CustomEmoji = Node.create({
   },
   addNodeView() { return ReactNodeViewRenderer(EmojiNodeView); },
   renderText({node}) { return node.attrs.emoji; },
+});
+
+// Atomic row: select and delete it as a block, just like other rich content.
+export const ButtonRow = Node.create({
+  name: 'buttonRow',
+  group: 'block',
+  atom: true,
+  selectable: true,
+  addAttributes() {
+    return { buttons: { default: [], parseHTML: el => readButtonRow(el.getAttribute('data-button-row')), rendered:false } };
+  },
+  parseHTML() { return [{tag:'div[data-button-row]'}]; },
+  renderHTML({node}) {
+    const buttons=normalizeButtonRow(node.attrs.buttons);
+    return ['div',{'data-button-row':JSON.stringify(buttons),class:'message-button-row'},
+      ...buttons.map(b=>['span',{class:'message-button '+b.style},b.label+(b.type==='url'?' ↗':' ⧉')])];
+  },
 });

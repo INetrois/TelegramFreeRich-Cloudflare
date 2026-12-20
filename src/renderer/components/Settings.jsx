@@ -84,7 +84,7 @@ export default function Settings({
   async function handleSave() {
     setSaving(true);
     const payload = {
-      chatId,
+      chatId: chatId.trim(),
       lang,
       businessConnectionId: businessId.trim(),
       ...(web ? {} : { proxy: proxyPayload() }),
@@ -100,7 +100,7 @@ export default function Settings({
       }
       onSaved({
         tokenSet: !!token || settings.tokenSet,
-        chatId,
+        chatId: chatId.trim(),
         editId,
         lang,
         businessConnectionId: businessId.trim(),
@@ -217,9 +217,10 @@ export default function Settings({
             type="text"
             value={chatId}
             onChange={(event) => setChatId(event.target.value)}
-            placeholder={t('settings.chatIdPlaceholder')}
+            placeholder={web ? 'Необов’язково в Telegram' : t('settings.chatIdPlaceholder')}
             autoComplete="off"
           />
+          {web && <p className="sheet-note">{window.app?.canAutoChat?.() ? 'Порожнє поле — надсилання в особистий чат із ботом.' : 'Відкрий редактор через меню бота для автоматичного надсилання або введи Chat ID.'}</p>}
 
           <label htmlFor="set-edit">{t('settings.editId')}</label>
           <input

@@ -532,3 +532,16 @@
 .emoji-tile { --emoji-size:40px; display:grid; place-items:center; min-height:54px; border:1px solid var(--outline); border-radius:10px; background:var(--surface2); cursor:pointer; font-size:27px; }
 .emoji-tile img { width:40px; height:40px; object-fit:contain; }
 .emoji-tile:hover { border-color:var(--accent); }
+
+.message-button-row {display:flex;gap:5px;margin:5px 0;align-items:stretch;}
+.message-button {display:flex;align-items:center;justify-content:center;flex:1;min-width:0;overflow-wrap:anywhere;text-align:center;padding:9px 5px;background:#34465b;color:#fff;border-radius:7px;font-size:13px;font-weight:600;}
+.message-button.primary {background:#2878b8;}
+.message-button.success {background:#278451;}
+.message-button.danger {background:#bd4149;}
+.editor-keyboard {padding:8px 16px 12px;flex-shrink:0;max-height:35%;overflow:auto;}
+.editor-keyboard small {opacity:.7;}
+.button-fields {display:grid;gap:8px;border:1px solid var(--border, #52616e);padding:9px;border-radius:8px;}
+.button-field-head,.button-existing {display:flex;align-items:center;gap:5px;justify-content:space-between;}
+.button-existing .message-button-row {flex:1;min-width:0;}
+.message-preview-stack {width:100%;max-width:100%;}
+.message-preview-stack .bubble {max-width:100%;}
