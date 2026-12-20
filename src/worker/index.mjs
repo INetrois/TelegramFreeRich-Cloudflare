@@ -1,4 +1,4 @@
-const METHODS = new Set(['getMe', 'sendRichMessage', 'sendRichMessageDraft', 'editMessageText', 'sendChecklist', 'getStickerSet', 'emojiPreview', 'emojiMedia']);
+const METHODS = new Set(['getMe', 'sendRichMessage', 'sendRichMessageDraft', 'editMessageText', 'sendChecklist', 'getStickerSet', 'emojiPreview', 'emojiMedia', 'configureMenu']);
 const MAX_BODY = 512 * 1024;
 const headers = {'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 const readOnly = new Set(['getMe','getStickerSet','emojiPreview','emojiMedia']);
@@ -52,6 +52,19 @@ export default {
     let data;
     try { data=await readLimited(request); } catch { return answer('Invalid or oversized JSON body',400); }
     if(!data || !METHODS.has(data.method) || !data.body || typeof data.body!=='object' || Array.isArray(data.body)) return answer('Invalid method or body',400);
+    if(data.method==='configureMenu') {
+      if(url.hostname!=='telegramfreerich-cloudflare.netrois.workers.dev' || Object.keys(data.body).length) return answer('Invalid menu configuration',400);
+      const menu={type:'web_app',text:'Редактор',web_app:{url:'https://telegramfreerich-cloudflare.netrois.workers.dev/'}};
+      try {
+        const endpoint='https://api.telegram.org/bot'+env.TELEGRAM_BOT_TOKEN+'/';
+        const set=await telegramFetch(endpoint+'setChatMenuButton',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({menu_button:menu})});
+        if(!(await set.json()).ok) return answer('Telegram rejected menu configuration',502);
+        const verify=await telegramFetch(endpoint+'getChatMenuButton',{method:'GET'});
+        const result=await verify.json();
+        if(!result.ok||result.result?.type!==menu.type||result.result?.text!==menu.text||result.result?.web_app?.url!==menu.web_app.url) return answer('Menu saved but not verified',502);
+        return Response.json({ok:true,result:menu},{headers});
+      } catch {return answer('Unable to verify Telegram menu',502);}
+    }
     if(!readOnly.has(data.method) && !/^(?:-?\d+|@[A-Za-z0-9_]{5,})$/.test(String(data.body.chat_id??''))) return answer('Invalid chat ID',400);
     if(data.method==='getStickerSet' && !/^[A-Za-z0-9_]{1,64}$/.test(data.body.name || '')) return answer('Invalid emoji pack',400);
     if(data.method==='emojiPreview' || data.method==='emojiMedia') {
