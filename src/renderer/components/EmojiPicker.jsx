@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { createPortal } from 'react-dom';
+import EmojiVisual from './EmojiVisual.jsx';
 import { packName, normalizePack } from '../lib/emoji-packs.js';
 
 const KEY='tfr-emoji-packs';
@@ -9,16 +10,8 @@ function loadPacks() {
   catch { return []; }
 }
 function EmojiTile({item,onChoose}) {
-  const [image,setImage]=useState('');
-  useEffect(()=>{
-    let cancelled=false;
-    if(item.thumbnail) window.app.emojiPreview(item.thumbnail).then(result=>{
-      if(!cancelled && result.ok) setImage(result.result);
-    }).catch(()=>{});
-    return()=>{cancelled=true;};
-  },[item.thumbnail]);
   return <button className="emoji-tile" type="button" title={item.emoji+' · '+item.id} onClick={()=>onChoose(item)}>
-    {image?<img src={image} alt={item.emoji}/>:<span>{item.emoji}</span>}
+    <EmojiVisual item={item}/>
   </button>;
 }
 export default function EmojiPicker({editor,onClose}) {
@@ -48,7 +41,7 @@ export default function EmojiPicker({editor,onClose}) {
     finally {setBusy(false);}
   }
   function choose(item) {
-    editor.chain().focus().insertContent({type:'customEmoji',attrs:{emojiId:item.id,emoji:item.emoji}}).run();
+    editor.chain().focus().insertContent({type:'customEmoji',attrs:{emojiId:item.id,emoji:item.emoji,thumbnail:item.thumbnail||'',fileId:item.fileId||'',format:item.format||''}}).run();
     onClose();
   }
   return createPortal(<div className="overlay" onMouseDown={e=>e.target===e.currentTarget&&onClose()}>
@@ -71,7 +64,7 @@ export default function EmojiPicker({editor,onClose}) {
           </div>
           <button className="dialog-btn" onClick={()=>{const next=packs.filter(p=>p.name!==selected);save(next);setSelected(next[0]?.name||'');setPage(0);}}>Remove pack</button>
         </>}
-        <p className="sheet-note">Importing a pack does not grant sending rights. Telegram may replace custom emoji with standard emoji depending on the bot, its owner’s Premium status, Fragment username and destination chat. Static thumbnails are previews only.</p>
+        <p className="sheet-note">Importing a pack does not grant sending rights. Telegram may replace custom emoji with standard emoji depending on the bot, its owner’s Premium status, Fragment username and destination chat. Animation is previewed when available; a static thumbnail is used as a fallback.</p>
       </div>
     </div>
   </div>,document.body);

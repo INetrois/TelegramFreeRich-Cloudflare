@@ -529,6 +529,6 @@
 }
 
 .emoji-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin:8px 0; }
-.emoji-tile { display:grid; place-items:center; min-height:54px; border:1px solid var(--outline); border-radius:10px; background:var(--surface2); cursor:pointer; font-size:27px; }
+.emoji-tile { --emoji-size:40px; display:grid; place-items:center; min-height:54px; border:1px solid var(--outline); border-radius:10px; background:var(--surface2); cursor:pointer; font-size:27px; }
 .emoji-tile img { width:40px; height:40px; object-fit:contain; }
 .emoji-tile:hover { border-color:var(--accent); }

@@ -39,3 +39,13 @@ it('detects when a sent message returned fallback emoji instead of custom IDs',(
   expect(emojiDelivery(html,true)).toBeNull();
   expect(emojiDelivery('<p>hello</p>',{text:'hello'})).toBeNull();
 });
+
+import { parseInlineSegments, hasFormatting } from '../../src/shared/inline-parser.js';
+it('keeps custom emoji preview metadata separate from message markup',()=>{
+  const html='<p>before <tg-emoji emoji-id="123" data-emoji-file="abc123xyz" data-emoji-format="tgs" data-emoji-thumbnail="thumb12345">🙂</tg-emoji> after</p>';
+  const root=new DOMParser().parseFromString(html,'text/html').querySelector('p');
+  const segments=parseInlineSegments(root);
+  expect(hasFormatting(segments)).toBe(true);
+  expect(segments[1].customEmoji).toEqual({id:'123',emoji:'🙂',thumbnail:'thumb12345',fileId:'abc123xyz',format:'tgs'});
+  expect(serializeEditorHtml(html).html).toBe('<p>before <tg-emoji emoji-id="123">🙂</tg-emoji> after</p>');
+});

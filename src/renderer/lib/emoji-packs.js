@@ -14,6 +14,7 @@ export function normalizePack(result) {
     .slice(0,200).map(s => ({
       id: s.custom_emoji_id, emoji: s.emoji,
       thumbnail: s.thumbnail?.file_id || (!s.is_animated && !s.is_video ? s.file_id : ''),
+      ...(s.is_animated || s.is_video ? {fileId:s.file_id,format:s.is_animated?'tgs':'webm'} : {}),
     }));
   return { name: result.name, title: result.title || result.name, stickers };
 }

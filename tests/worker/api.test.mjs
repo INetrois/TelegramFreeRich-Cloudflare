@@ -51,3 +51,14 @@ test('valid static emoji thumbnail returned as an image data URI',async(t)=>{
   const result=await (await worker.fetch(req('emojiPreview',{file_id:'fileId_123'}),env)).json();
   assert.deepEqual(result,{ok:true,result:'data:image/webp;base64,AQID'});
 });
+
+test('animated emoji media stays behind authenticated API and supports TGS files',async(t)=>{
+  t.mock.method(globalThis,'fetch',async(url)=>{
+    if(url.endsWith('/getFile'))return Response.json({ok:true,result:{file_path:'stickers/file_1.tgs',file_size:3}});
+    return new Response(new Uint8Array([1,2,3]));
+  });
+  assert.equal((await worker.fetch(req('emojiPreview',{file_id:'fileId_123'}),env)).status,404);
+  const response=await worker.fetch(req('emojiMedia',{file_id:'fileId_123'}),env);
+  assert.deepEqual(await response.json(),{ok:true,result:'data:application/x-tgsticker;base64,AQID'});
+  assert.equal((await worker.fetch(req('emojiMedia',{file_id:'fileId_123'},'bad'),env)).status,401);
+});

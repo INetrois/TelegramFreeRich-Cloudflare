@@ -9,6 +9,8 @@
  */
 
 import { Extension, Mark, Node, mergeAttributes } from '@tiptap/core';
+import { ReactNodeViewRenderer } from '@tiptap/react';
+import { EmojiNodeView } from './EmojiVisual.jsx';
 import { mediaKindForUrl } from '../lib/editor-actions.js';
 import { MEDIA_SCHEMES, safeUrl } from '../../shared/html-serializer.js';
 
@@ -682,18 +684,20 @@ export const CustomEmoji = Node.create({
   group: 'inline',
   inline: true,
   atom: true,
-  addAttributes() { return { emojiId: { default: '' }, emoji: { default: '🙂' } }; },
+  addAttributes() { return { emojiId: { default: '' }, emoji: { default: '🙂' }, thumbnail:{default:''},fileId:{default:''},format:{default:''} }; },
   parseHTML() {
     return [{
       tag: 'tg-emoji[emoji-id]',
       getAttrs: el => /^\d{1,24}$/.test(el.getAttribute('emoji-id')) ? {
         emojiId: el.getAttribute('emoji-id'),
         emoji: el.textContent || '🙂',
+        thumbnail:el.getAttribute('data-emoji-thumbnail')||'',fileId:el.getAttribute('data-emoji-file')||'',format:el.getAttribute('data-emoji-format')||'',
       } : false,
     }];
   },
   renderHTML({node}) {
-    return ['tg-emoji', { 'emoji-id': node.attrs.emojiId, title: 'Custom emoji' }, node.attrs.emoji];
+    return ['tg-emoji', { 'emoji-id': node.attrs.emojiId, 'data-emoji-thumbnail':node.attrs.thumbnail, 'data-emoji-file':node.attrs.fileId, 'data-emoji-format':node.attrs.format, title: 'Custom emoji' }, node.attrs.emoji];
   },
+  addNodeView() { return ReactNodeViewRenderer(EmojiNodeView); },
   renderText({node}) { return node.attrs.emoji; },
 });

@@ -93,6 +93,13 @@ export function parseInlineSegments(root) {
         continue;
       }
 
+      if(child.tagName==='TG-EMOJI' && /^\d{1,24}$/.test(child.getAttribute('emoji-id')||'')) {
+        segments.push({text:child.textContent||'🙂',marks:[...marks],...(href?{href}:{}),customEmoji:{
+          id:child.getAttribute('emoji-id'),emoji:child.textContent||'🙂',
+          thumbnail:child.getAttribute('data-emoji-thumbnail')||'',fileId:child.getAttribute('data-emoji-file')||'',format:child.getAttribute('data-emoji-format')||''
+        }});
+        continue;
+      }
       const mark = markForElement(child);
       const nextMarks = mark ? [...marks, mark] : marks;
       // Filtered with the serializer's own list, for two reasons. The preview
@@ -114,7 +121,7 @@ export function parseInlineSegments(root) {
   function push(text, marks, href) {
     const last = segments[segments.length - 1];
     if (
-      last &&
+      last && !last.customEmoji &&
       last.href === href &&
       last.marks.length === marks.length &&
       last.marks.every((m, i) => m === marks[i])
@@ -137,7 +144,7 @@ export function parseInlineSegments(root) {
  * @returns {boolean}
  */
 export function hasFormatting(segments) {
-  return segments.some((segment) => segment.marks.length > 0 || !!segment.href);
+  return segments.some((segment) => segment.marks.length > 0 || !!segment.href || !!segment.customEmoji);
 }
 
 /**

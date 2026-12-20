@@ -21,6 +21,7 @@ export function installWebBridge() {
     api,
     emojiPack:name=>api('getStickerSet',{name}),
     emojiPreview:file_id=>api('emojiPreview',{file_id}),
+    emojiMedia:file_id=>api('emojiMedia',{file_id}),
     loadSettings:async()=>({...prefs(),tokenSet:!!accessKey}),
     saveSettings:async(settings)=>{
       if(settings.token) {

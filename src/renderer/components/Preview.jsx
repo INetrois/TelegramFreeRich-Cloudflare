@@ -8,6 +8,7 @@
  */
 
 import { useMemo, useState } from 'react';
+import EmojiVisual from './EmojiVisual.jsx';
 import { BlockType, InlineType } from '../../shared/block-types.js';
 import { parseAllBlocks } from '../../shared/block-parser.js';
 import { CloseIcon } from './Icons.jsx';
@@ -154,7 +155,7 @@ const MARK_TAGS = {
  * @returns {React.ReactNode}
  */
 function renderSegment(segment, index) {
-  let node = segment.text;
+  let node = segment.customEmoji ? <EmojiVisual item={segment.customEmoji}/> : segment.text;
 
   for (const mark of segment.marks || []) {
     const Tag = MARK_TAGS[mark];

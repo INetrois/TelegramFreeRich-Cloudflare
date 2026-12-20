@@ -1,7 +1,7 @@
-const METHODS = new Set(['getMe', 'sendRichMessage', 'sendRichMessageDraft', 'editMessageText', 'sendChecklist', 'getStickerSet', 'emojiPreview']);
+const METHODS = new Set(['getMe', 'sendRichMessage', 'sendRichMessageDraft', 'editMessageText', 'sendChecklist', 'getStickerSet', 'emojiPreview', 'emojiMedia']);
 const MAX_BODY = 512 * 1024;
 const headers = {'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
-const readOnly = new Set(['getMe','getStickerSet','emojiPreview']);
+const readOnly = new Set(['getMe','getStickerSet','emojiPreview','emojiMedia']);
 const answer = (description, status) => Response.json({ok:false, description}, {status,headers});
 // Keep Telegram credentials confined to the intended host, and bound fetch time.
 async function telegramFetch(url, options={}, timeout=25000) {
@@ -54,7 +54,7 @@ export default {
     if(!data || !METHODS.has(data.method) || !data.body || typeof data.body!=='object' || Array.isArray(data.body)) return answer('Invalid method or body',400);
     if(!readOnly.has(data.method) && !/^(?:-?\d+|@[A-Za-z0-9_]{5,})$/.test(String(data.body.chat_id??''))) return answer('Invalid chat ID',400);
     if(data.method==='getStickerSet' && !/^[A-Za-z0-9_]{1,64}$/.test(data.body.name || '')) return answer('Invalid emoji pack',400);
-    if(data.method==='emojiPreview') {
+    if(data.method==='emojiPreview' || data.method==='emojiMedia') {
       if(!/^[A-Za-z0-9_-]{8,256}$/.test(data.body.file_id || '')) return answer('Invalid file ID',400);
       try {
         const fileResponse=await telegramFetch('https://api.telegram.org/bot'+env.TELEGRAM_BOT_TOKEN+'/getFile',{
@@ -62,13 +62,15 @@ export default {
         },15000);
         const file=await fileResponse.json();
         const path=file.result?.file_path || '';
-        if(!file.ok || !/^(?:stickers|thumbnails)\/[A-Za-z0-9_.-]+\.(?:webp|png|jpg|jpeg)$/i.test(path) || (file.result.file_size||0)>256*1024) return answer('Preview unavailable',404);
+        const media=data.method==='emojiMedia';
+        const allowed=media ? /^(?:stickers|thumbnails)\/[A-Za-z0-9_.-]+\.(?:webp|png|jpg|jpeg|tgs|webm)$/i : /^(?:stickers|thumbnails)\/[A-Za-z0-9_.-]+\.(?:webp|png|jpg|jpeg)$/i;
+        if(!file.ok || !allowed.test(path) || (file.result.file_size||0)>256*1024) return answer('Preview unavailable',404);
         const image=await telegramFetch('https://api.telegram.org/file/bot'+env.TELEGRAM_BOT_TOKEN+'/'+path,{},15000);
         if(!image.ok || Number(image.headers.get('content-length'))>256*1024) return answer('Preview unavailable',404);
         const buffer=new Uint8Array(await image.arrayBuffer());
         if(buffer.length>256*1024) return answer('Preview unavailable',404);
         const ext=path.split('.').pop().toLowerCase();
-        const mime=ext==='jpg'||ext==='jpeg'?'image/jpeg':'image/'+ext;
+        const mime=ext==='tgs'?'application/x-tgsticker':ext==='webm'?'video/webm':ext==='jpg'||ext==='jpeg'?'image/jpeg':'image/'+ext;
         let chars='';
         for(let i=0;i<buffer.length;i++) chars+=String.fromCharCode(buffer[i]);
         return Response.json({ok:true,result:'data:'+mime+';base64,'+btoa(chars)},{headers});
