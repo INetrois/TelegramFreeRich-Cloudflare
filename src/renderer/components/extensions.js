@@ -8,6 +8,8 @@
  * @module components/extensions
  */
 
+import { storedMedia } from '../../shared/stored-media.js';
+import { localPhoto } from '../../shared/local-photos.js';
 import { normalizeButtonRow, readButtonRow } from '../../shared/message-buttons.js';
 import { Extension, Mark, Node, mergeAttributes } from '@tiptap/core';
 import { ReactNodeViewRenderer } from '@tiptap/react';
@@ -434,6 +436,7 @@ export const MediaBlock = Node.create({
   addAttributes() {
     return {
       kind: { default: 'video' },
+      fileId: {default:'',rendered:false},
       src: { default: '' },
       caption: {
         default: '',
@@ -450,6 +453,7 @@ export const MediaBlock = Node.create({
 
   parseHTML() {
     return [
+      {tag:'div[data-telegram-media]',getAttrs:el=>{const m=storedMedia(el.getAttribute('data-kind'),el.getAttribute('data-file-id'));return m?{kind:m.kind,fileId:m.fileId,src:''}:false;}},
       // Same filter as the gallery, and for the same reason: the editor must
       // not show media the serializer will drop.
       {
@@ -464,6 +468,8 @@ export const MediaBlock = Node.create({
   },
 
   renderHTML({ node, HTMLAttributes }) {
+    const stored=storedMedia(node.attrs.kind,node.attrs.fileId);
+    if(stored)return ['div',mergeAttributes(HTMLAttributes,{'data-telegram-media':'','data-kind':stored.kind,'data-file-id':stored.fileId,class:'stored-media'}),stored.tag==='video'?'▶ Відео з Telegram':'♪ Аудіо з Telegram'];
     const tag = node.attrs.kind === 'audio' ? 'audio' : 'video';
     return [
       tag,
@@ -513,7 +519,7 @@ export const GalleryBlock = Node.create({
         parseHTML: (el) =>
           (el.getAttribute('data-images') || '')
             .split(',')
-            .map((src) => safeUrl(src.trim(), MEDIA_SCHEMES))
+            .map((src) => localPhoto(src.trim())?src.trim():safeUrl(src.trim(), MEDIA_SCHEMES))
             .filter(Boolean),
         renderHTML: (attrs) => ({ 'data-images': (attrs.images || []).join(',') }),
       },

@@ -35,6 +35,7 @@ export default function TitleBar({
   onToggleRtl,
   onTogglePreview,
   onOpenSettings,
+  onOpenHistory,
 }) {
   const { t } = useI18n();
   const [maximized, setMaximized] = useState(false);
@@ -100,6 +101,7 @@ export default function TitleBar({
         </button>
       </div>
 
+      {platform==='web'&&<button className="tl-btn history-toggle" title="Останні повідомлення" aria-label="Останні повідомлення" onClick={onOpenHistory}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 11a9 9 0 1 1 2.7 6.4M3 11V5m0 6h6"/><path d="M12 7v5l3 2"/></svg></button>}
       <div className="titlebar-drag">{platform === 'web' && <span className="web-brand">TelegramFreeRich · Web</span>}</div>
 
       {showControls && (

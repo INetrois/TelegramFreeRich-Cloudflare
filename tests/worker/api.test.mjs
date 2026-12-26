@@ -174,3 +174,24 @@ test('gallery photos are forwarded as Telegram multipart attachments for rich se
   assert.equal((await worker.fetch(make('sendRichMessage',KEY,undefined,undefined,'unexpected'),env)).status,400);
   assert.equal(calls,2);
 });
+
+test('lookup by ID forwards only to the verified private chat, then deletes only the temporary copy',async(t)=>{
+  const {createHmac}=await import('node:crypto');
+  const params=new URLSearchParams({auth_date:String(Math.floor(Date.now()/1000)),user:JSON.stringify({id:123456789})});
+  const secret=createHmac('sha256','WebAppData').update(TOKEN).digest();
+  params.set('hash',createHmac('sha256',secret).update([...params].sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>k+'='+v).join('\n')).digest('hex'));
+  const make=(initData=params.toString(),key=KEY,body={chat_id:'@channel',message_id:42})=>new Request('https://test.example/api/telegram',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({method:'lookupMessage',body,initData})});
+  let calls=[];
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const body=JSON.parse(opts.body);calls.push([url.split('/').pop(),body]);
+    if(url.endsWith('/forwardMessage'))return Response.json({ok:true,result:{message_id:901,chat:{id:123456789},rich_message:{blocks:[{type:'paragraph',text:'Hello'}]}}});
+    if(url.endsWith('/deleteMessage'))return Response.json({ok:true,result:true});
+    assert.fail('Unexpected API call');
+  });
+  assert.equal((await worker.fetch(make(''),env)).status,403);
+  assert.equal((await worker.fetch(make(undefined,'wrong'),env)).status,401);
+  assert.equal((await worker.fetch(make(undefined,KEY,{chat_id:'@channel',message_id:-1}),env)).status,400);
+  const result=await (await worker.fetch(make(),env)).json();
+  assert.equal(result.result.chatId,'@channel');assert.equal(result.result.messageId,42);assert.equal(result.result.cleaned,true);
+  assert.deepEqual(calls,[['forwardMessage',{chat_id:123456789,from_chat_id:'@channel',message_id:42,disable_notification:true}],['deleteMessage',{chat_id:123456789,message_id:901}]]);
+});

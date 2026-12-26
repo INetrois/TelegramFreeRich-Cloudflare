@@ -36,7 +36,7 @@ async function api(method,body={},key=accessKey) {
     const emojiGrant=EMOJI_METHODS.has(method)&&!key?await getGrant():'';
     const response=await fetch('/api/telegram',{
       method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},
-      body:JSON.stringify({method,body,...(telegramData&&(method==='getMe'||emojiGrant||body.chat_id===''||body.chat_id===null)?{initData:telegramData}:{}),...(emojiGrant?{emojiGrant}:{})}),cache:'no-store',credentials:'same-origin'
+      body:JSON.stringify({method,body,...(telegramData&&(method==='getMe'||method==='lookupMessage'||emojiGrant||body.chat_id===''||body.chat_id===null)?{initData:telegramData}:{}),...(emojiGrant?{emojiGrant}:{})}),cache:'no-store',credentials:'same-origin'
     });
     return await response.json();
   } catch { return {ok:false,description:'Could not reach the editor API'}; }
@@ -48,7 +48,9 @@ export function installWebBridge() {
   window.app={
     platform:'web',
     canAutoChat:()=>Boolean(initData()),
+    historyScope:()=>{try{return String(JSON.parse(new URLSearchParams(initData()).get('user')).id||'web');}catch{return 'web';}},
     api,
+    lookupMessage:body=>api('lookupMessage',body),
     apiWithPhotos:async(method,body,photos)=>{
       try {
         const telegramData=initData();

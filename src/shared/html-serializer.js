@@ -18,6 +18,7 @@
 
 /* global DOMParser */
 
+import { storedMedia } from './stored-media.js';
 import { localPhoto } from './local-photos.js';
 import { readButtonRow, buildKeyboard } from './message-buttons.js';
 
@@ -152,6 +153,7 @@ export function serializeEditorHtml(editorHtml, options = {}) {
     checklist: [],
     inlineChecklist: !!options.inlineChecklist,
     uploads:new Map(),
+    storedMedia:[],
   };
   const html = root ? childrenToHtml(root, state) : '';
   const text = root ? root.textContent || '' : '';
@@ -164,6 +166,7 @@ export function serializeEditorHtml(editorHtml, options = {}) {
     media: state.media,
     chars: text.length,
     ...(state.uploads.size?{uploads:[...state.uploads.values()]}:{}),
+    ...(state.storedMedia.length?{storedMedia:state.storedMedia}:{}),
   };
 }
 
@@ -294,6 +297,14 @@ function nodeToHtml(node, state, inlineOnly) {
     return `<details open><summary>${summary}</summary>${inner}</details>`;
   }
 
+  if(tag==='DIV'&&el.hasAttribute('data-telegram-media')){
+    const media=storedMedia(el.getAttribute('data-kind'),el.getAttribute('data-file-id'));
+    if(!media||inlineOnly)return '';
+    const id='media_'+(state.storedMedia.length+1);
+    state.storedMedia.push({id,media:{type:media.kind,media:media.fileId}});
+    state.blocks++;state.media++;
+    return '<'+media.tag+' src="tg://'+media.tag+'?id='+id+'"></'+media.tag+'>'+figcaptionOf(el);
+  }
   if (tag === 'IMG') {
     const raw=el.getAttribute('src')||'';
     const photo=localPhoto(raw);
@@ -459,7 +470,7 @@ function galleryToHtml(el, state) {
       ? listed
       : Array.from(el.querySelectorAll('img')).map((img) => img.getAttribute('src') || '')
   )
-    .map((src) => safeUrl(src, MEDIA_SCHEMES))
+     .map((src) => {const photo=localPhoto(src);if(photo){state.uploads.set(photo.id,photo);return 'tg://photo?id='+photo.id;}return safeUrl(src, MEDIA_SCHEMES);})
     .filter(Boolean);
 
   if (!sources.length) return '';
@@ -481,6 +492,7 @@ function galleryToHtml(el, state) {
 export function buildInputRichMessage(html, options = {}) {
   const richMessage = { html };
   if (options.isRtl) richMessage.is_rtl = true;
+  if (options.storedMedia?.length)richMessage.media=options.storedMedia;
   if (options.skipEntityDetection) richMessage.skip_entity_detection = true;
   return richMessage;
 }

@@ -15,6 +15,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EditorContent } from '@tiptap/react';
 
+import HistoryDialog from './components/HistoryDialog.jsx';
+import { captureSnapshot,saveMessage } from './lib/message-history.js';
 import BottomBar from './components/BottomBar.jsx';
 import { DialogProvider, useDialogs } from './components/Dialog.jsx';
 import Preview, { MessageButtonRow } from './components/Preview.jsx';
@@ -63,6 +65,10 @@ function Shell({ lang, onLangChange }) {
     lang,
   }));
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [historyOpen,setHistoryOpen]=useState(false);
+  const [historyInitial,setHistoryInitial]=useState('');
+  const [importWarning,setImportWarning]=useState('');
+  const [keyboardUnknown,setKeyboardUnknown]=useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [isRtl, setIsRtl] = useState(() => localStorage.getItem(RTL_KEY) === '1');
   const [html, setHtml] = useState('');
@@ -241,7 +247,7 @@ function Shell({ lang, onLangChange }) {
       }
 
       if (message.html) {
-        const options = { isRtl, ...(window.app?.platform === 'web' ? {keyboard} : {}) };
+        const options = { isRtl,storedMedia:message.storedMedia, ...(window.app?.platform === 'web' && !(mode==='edit'&&keyboardUnknown&&!keyboard.length) ? {keyboard} : {}) };
         const send=(method,body)=>message.uploads?.length?window.app.apiWithPhotos(method,body,message.uploads):window.app.api(method,body);
         let result;
         if (mode === 'draft') {
@@ -262,6 +268,11 @@ function Shell({ lang, onLangChange }) {
         }
 
         if (result.ok) {
+          // Store what the user composed, not a lossy Telegram representation.
+          if(window.app?.platform==='web'&&mode!=='draft'&&result.result?.message_id&&result.result?.chat?.id){
+            const snapshot=captureSnapshot(html,keyboard,isRtl);
+            try{if(!await saveMessage({chatId:result.result.chat.id,messageId:result.result.message_id,alias:settings.chatId||'',snapshot}))toast('Повідомлення надіслано, але історію не збережено.','error');}catch{toast('Повідомлення надіслано, але історію не збережено.','error');}
+          }
           const emojiStatus = emojiDelivery(message.html, result.result);
           if (emojiStatus && emojiStatus.kept < emojiStatus.requested) {
             toast(`Message sent, but Telegram returned only ${emojiStatus.kept}/${emojiStatus.requested} custom emoji. Check the bot's Telegram Premium / Fragment eligibility and target chat.`, 'error');
@@ -281,8 +292,22 @@ function Shell({ lang, onLangChange }) {
       notify('toast.networkError', 'error');
     }
     setSending(false);
-  }, [settings, html, mode, isRtl, notify, toast, askText, keyboard]);
+  }, [settings, html, mode, isRtl, notify, toast, askText, keyboard, keyboardUnknown]);
 
+  const openHistory=()=>{setHistoryInitial('');setHistoryOpen(true);};
+  async function loadHistory(record,copy){
+    if(!editor)return;
+    if(!editor.isEmpty||keyboard.length){
+      const ok=await confirm({titleKey:'dialog.clearTitle',bodyKey:'dialog.clearBody',confirmKey:'dialog.clearConfirm',danger:true});
+      if(!ok)return;
+    }
+    editor.commands.setContent(record.html);
+    setHtml(editor.getHTML());setCharCount(editor.getText().length);
+    setKeyboard(record.keyboard||[]);setIsRtl(!!record.isRtl);
+    setSettings(prev=>({...prev,chatId:record.chatId||'',editId:copy?'':String(record.messageId)}));
+    setMode(copy?'rich':'edit');setKeyboardUnknown(!copy&&!!record.keyboardUnknown);setImportWarning((record.warnings||[]).join(' '));setHistoryOpen(false);
+    toast(copy?'Повідомлення відкрито як нове.':'Повідомлення завантажено для редагування.','success');
+  }
   const handleClear = useCallback(async () => {
     if (charCount === 0 && !html.trim() && !keyboard.length) return;
     const ok = await confirm({
@@ -335,8 +360,11 @@ function Shell({ lang, onLangChange }) {
         onToggleRtl={toggleRtl}
         onTogglePreview={() => setPreviewOpen((v) => !v)}
         onOpenSettings={() => setSettingsOpen(true)}
+        onOpenHistory={openHistory}
       />
 
+      {window.app?.platform==='web'&&mode==='edit'&&settings.editId&&<div className="edit-target"><span>Редагування #{settings.editId} · {settings.chatId||'особистий чат'}</span><button type="button" onClick={()=>{setMode('rich');setSettings(prev=>({...prev,editId:''}));setImportWarning('');setKeyboardUnknown(false);}}>Як нове</button></div>}
+      {importWarning&&<div className="import-warning" role="status">{importWarning}<button type="button" onClick={()=>setImportWarning('')}>×</button></div>}
       <Toolbar editor={editor} ctx={ctx} keyboard={keyboard} setKeyboard={setKeyboard} />
 
       <main className={`workspace${previewOpen ? ' with-preview' : ''}`}>
@@ -359,12 +387,16 @@ function Shell({ lang, onLangChange }) {
         onClear={handleClear}
       />
 
+      {historyOpen&&<HistoryDialog settings={settings} initialId={historyInitial} onLoad={loadHistory} onClose={()=>setHistoryOpen(false)} onUnlock={()=>{setHistoryOpen(false);setSettingsOpen(true);}}/>}
       <Settings
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         settings={settings}
         onSaved={(next, { announce = true } = {}) => {
           setSettings(next);
+          if(window.app?.platform==='web'&&next.editId&&(next.editId!==settings.editId||next.chatId!==settings.chatId)){
+            setMode('rich');setHistoryInitial(next.editId);setHistoryOpen(true);
+          }
           if (announce) notify('toast.settingsSaved', 'success');
         }}
         theme={theme}

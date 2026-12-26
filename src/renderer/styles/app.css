@@ -545,3 +545,14 @@
 .button-existing .message-button-row {flex:1;min-width:0;}
 .message-preview-stack {width:100%;max-width:100%;}
 .message-preview-stack .bubble {max-width:100%;}
+.history-lookup {display:grid;gap:8px;}
+.history-sheet h4 {margin:8px 0 0;}
+.history-entry {display:grid;gap:7px;padding:12px 0;border-top:1px solid var(--outline);overflow-wrap:anywhere;}
+.history-entry small {color:var(--text-muted);font-size:12px;}
+.history-actions {display:flex;gap:8px;}
+.history-actions button {flex:1;}
+.edit-target,.import-warning {display:flex;gap:8px;justify-content:space-between;align-items:center;padding:7px 12px;background:var(--surface2);font-size:12px;overflow-wrap:anywhere;}
+.edit-target button,.import-warning button {border:0;background:none;color:var(--accent);font-size:12px;white-space:nowrap;cursor:pointer;}
+.import-warning {color:var(--text);}
+.history-overlay {z-index:399;}
+.stored-media {background:var(--surface2);border:1px solid var(--outline);border-radius:8px;padding:14px;color:var(--text-muted);text-align:center;}

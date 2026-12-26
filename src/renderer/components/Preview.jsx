@@ -318,6 +318,7 @@ function renderBlock(block, index) {
         </figure>
       ) : null;
 
+    case 'storedMedia': return <figure key={key} className="pv-figure"><div className="stored-media">{block.kind==='video'?'▶ Відео з Telegram':'♪ Аудіо з Telegram'}</div><Figcaption caption={block.caption} credit={block.credit}/></figure>;
     case BlockType.VIDEO:
       return block.url ? (
         <figure key={key} className="pv-figure">

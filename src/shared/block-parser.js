@@ -8,6 +8,7 @@
  * @module shared/block-parser
  */
 
+import { storedMedia } from './stored-media.js';
 import { localPhoto } from './local-photos.js';
 import { readButtonRow } from './message-buttons.js';
 import { BlockType } from './block-types.js';
@@ -66,6 +67,10 @@ export function parseBlockElement(el) {
     return buttons.length ? {type:'buttonRow',buttons} : null;
   }
 
+  if(tag==='DIV'&&el.hasAttribute('data-telegram-media')){
+    const m=storedMedia(el.getAttribute('data-kind'),el.getAttribute('data-file-id'));
+    return m?{type:'storedMedia',kind:m.tag,caption:el.getAttribute('data-caption')||'',credit:el.getAttribute('data-credit')||''}:null;
+  }
   // Custom DIV-based blocks emitted by the editor extensions.
   if (tag === 'DIV' && el.classList) {
     if (el.classList.contains('tg-math')) {
@@ -255,7 +260,7 @@ function parseGallery(el) {
       ? fromAttr
       : Array.from(el.querySelectorAll('img')).map((img) => img.getAttribute('src'))
   )
-    .map(mediaUrl)
+    .map(src=>localPhoto(src)?src:mediaUrl(src))
     .filter(Boolean);
   const kind = el.getAttribute('data-kind') === 'collage' ? BlockType.COLLAGE : BlockType.SLIDESHOW;
   return {
