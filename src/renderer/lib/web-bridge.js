@@ -51,6 +51,7 @@ export function installWebBridge() {
     historyScope:()=>{try{return String(JSON.parse(new URLSearchParams(initData()).get('user')).id||'web');}catch{return 'web';}},
     api,
     lookupMessage:body=>api('lookupMessage',body),
+    configureCommands:()=>api('configureCommands',{}),
     apiWithPhotos:async(method,body,photos)=>{
       try {
         const telegramData=initData();
@@ -72,6 +73,9 @@ export function installWebBridge() {
         accessKey=settings.token.trim();
         await rememberGrant(result.emoji_grant);
         window.dispatchEvent(new Event('tfr-emoji-access'));
+        // Authenticated, fixed-purpose setup. A foreign webhook is never replaced.
+        // Do not block loading the editor on Telegram's webhook management calls.
+        api('configureCommands',{}).then(result=>window.dispatchEvent(new CustomEvent('tfr-commands-status',{detail:result})));
       }
       const updated={...prefs()};
       for(const k of ['chatId','lang','businessConnectionId']) if(typeof settings[k]==='string') updated[k]=settings[k].trim();

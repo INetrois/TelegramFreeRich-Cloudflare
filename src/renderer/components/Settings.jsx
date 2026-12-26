@@ -51,6 +51,18 @@ export default function Settings({
   const [status, setStatus] = useState({ text: '', type: '' });
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [commandStatus,setCommandStatus]=useState(null);
+  const [configuringCommands,setConfiguringCommands]=useState(false);
+  useEffect(()=>{
+    const receive=e=>setCommandStatus(e.detail);
+    window.addEventListener('tfr-commands-status',receive);
+    return()=>window.removeEventListener('tfr-commands-status',receive);
+  },[]);
+  async function activateCommands(){
+    setConfiguringCommands(true);
+    try{setCommandStatus(await window.app.configureCommands());}
+    finally{setConfiguringCommands(false);}
+  }
   const [proxy, setProxy] = useState(DEFAULT_PROXY_FORM);
   const [proxyPassword, setProxyPassword] = useState('');
   const [proxyStatus, setProxyStatus] = useState({ text: '', type: '' });
@@ -382,7 +394,11 @@ export default function Settings({
           {status.text && <div className={`sheet-status ${status.type}`}>{status.text}</div>}
 
           <p className="sheet-note">{web ? 'Bot token is stored in Cloudflare Secrets. Your access key is held in memory only; reloading locks sending. In Telegram, saved emoji packs keep separate read-only access for 30 days.' : t('settings.security')}</p>
-          {web && settings.tokenSet && <button className="dialog-btn" onClick={() => window.app.lock()}>Lock editor</button>}
+          {web && settings.tokenSet && <>
+            <button className="dialog-btn" onClick={activateCommands} disabled={configuringCommands}>{configuringCommands?'Налаштування…':'Активувати /id та /renew'}</button>
+            {commandStatus&&<p className={`sheet-status ${commandStatus.ok?'ok':'error'}`}>{commandStatus.ok?'Команди активовано.':commandStatus.description||'Не вдалося активувати команди.'}</p>}
+            <button className="dialog-btn" onClick={() => window.app.lock()}>Lock editor</button>
+          </>}
 
           <div className="sheet-actions">
             <button type="button" className="dialog-btn" onClick={handleTest} disabled={testing}>

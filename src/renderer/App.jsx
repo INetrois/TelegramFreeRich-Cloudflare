@@ -15,6 +15,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EditorContent } from '@tiptap/react';
 
+import { parseRenewTarget } from './lib/renew-target.js';
 import HistoryDialog from './components/HistoryDialog.jsx';
 import { captureSnapshot,saveMessage } from './lib/message-history.js';
 import BottomBar from './components/BottomBar.jsx';
@@ -67,6 +68,11 @@ function Shell({ lang, onLangChange }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [historyOpen,setHistoryOpen]=useState(false);
   const [historyInitial,setHistoryInitial]=useState('');
+  const [historyChat,setHistoryChat]=useState(undefined);
+  const [settingsReady,setSettingsReady]=useState(false);
+  const renewTarget=useRef(window.app?.platform==='web'?parseRenewTarget(window.location.search):null);
+  const renewStarted=useRef(false);
+  const renewUnlock=useRef(false);
   const [importWarning,setImportWarning]=useState('');
   const [keyboardUnknown,setKeyboardUnknown]=useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -119,16 +125,26 @@ function Shell({ lang, onLangChange }) {
 
   // Load chat ID / token presence / language from the main process on mount.
   useEffect(() => {
-    if (!window.app || !window.app.loadSettings) return;
+    if (!window.app || !window.app.loadSettings) {setSettingsReady(true);return;}
     window.app
       .loadSettings()
       .then((loaded) => {
         setSettings((prev) => ({ ...prev, ...loaded }));
         if (loaded.lang && loaded.lang !== lang) onLangChange(loaded.lang);
       })
-      .catch(() => {});
+      .catch(() => {}).finally(()=>setSettingsReady(true));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // A Telegram /renew button contains both IDs. Wait for editor and preferences
+  // before opening the target; never inherit the last selected channel.
+  useEffect(()=>{
+    if(!settingsReady||!editor||!renewTarget.current||renewStarted.current)return;
+    renewStarted.current=true;
+    setHistoryChat(renewTarget.current.chatId);
+    setHistoryInitial(renewTarget.current.messageId);
+    setHistoryOpen(true);
+  },[settingsReady,editor]);
 
   /* ── services handed to the action registry ── */
 
@@ -294,7 +310,7 @@ function Shell({ lang, onLangChange }) {
     setSending(false);
   }, [settings, html, mode, isRtl, notify, toast, askText, keyboard, keyboardUnknown]);
 
-  const openHistory=()=>{setHistoryInitial('');setHistoryOpen(true);};
+  const openHistory=()=>{renewTarget.current=null;setHistoryChat(undefined);setHistoryInitial('');setHistoryOpen(true);};
   async function loadHistory(record,copy){
     if(!editor)return;
     if(!editor.isEmpty||keyboard.length){
@@ -305,7 +321,7 @@ function Shell({ lang, onLangChange }) {
     setHtml(editor.getHTML());setCharCount(editor.getText().length);
     setKeyboard(record.keyboard||[]);setIsRtl(!!record.isRtl);
     setSettings(prev=>({...prev,chatId:record.chatId||'',editId:copy?'':String(record.messageId)}));
-    setMode(copy?'rich':'edit');setKeyboardUnknown(!copy&&!!record.keyboardUnknown);setImportWarning((record.warnings||[]).join(' '));setHistoryOpen(false);
+    setMode(copy?'rich':'edit');setKeyboardUnknown(!copy&&!!record.keyboardUnknown);setImportWarning((record.warnings||[]).join(' '));setHistoryOpen(false);renewTarget.current=null;renewUnlock.current=false;
     toast(copy?'Повідомлення відкрито як нове.':'Повідомлення завантажено для редагування.','success');
   }
   const handleClear = useCallback(async () => {
@@ -387,15 +403,19 @@ function Shell({ lang, onLangChange }) {
         onClear={handleClear}
       />
 
-      {historyOpen&&<HistoryDialog settings={settings} initialId={historyInitial} onLoad={loadHistory} onClose={()=>setHistoryOpen(false)} onUnlock={()=>{setHistoryOpen(false);setSettingsOpen(true);}}/>}
+      {historyOpen&&<HistoryDialog settings={settings} initialId={historyInitial} initialChat={historyChat} onLoad={loadHistory} onClose={()=>{setHistoryOpen(false);renewTarget.current=null;renewUnlock.current=false;}} onUnlock={()=>{renewUnlock.current=!!renewTarget.current;setHistoryOpen(false);setSettingsOpen(true);}}/>}
       <Settings
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         settings={settings}
         onSaved={(next, { announce = true } = {}) => {
           setSettings(next);
-          if(window.app?.platform==='web'&&next.editId&&(next.editId!==settings.editId||next.chatId!==settings.chatId)){
-            setMode('rich');setHistoryInitial(next.editId);setHistoryOpen(true);
+          if(renewUnlock.current&&renewTarget.current&&next.tokenSet){
+            renewUnlock.current=false;
+            setHistoryChat(renewTarget.current.chatId);setHistoryInitial(renewTarget.current.messageId);
+            setSettingsOpen(false);setHistoryOpen(true);
+          }else if(window.app?.platform==='web'&&next.editId&&(next.editId!==settings.editId||next.chatId!==settings.chatId)){
+            setMode('rich');setHistoryChat(undefined);setHistoryInitial(next.editId);setHistoryOpen(true);
           }
           if (announce) notify('toast.settingsSaved', 'success');
         }}

@@ -1,4 +1,5 @@
-const METHODS = new Set(['getMe', 'sendRichMessage', 'sendRichMessageDraft', 'editMessageText', 'sendChecklist', 'getStickerSet', 'emojiPreview', 'emojiMedia', 'configureMenu','lookupMessage','historyPhoto','historyEmoji']);
+import {APP_URL,webhookSecret,configureCommands,handleCommand} from './commands.mjs';
+const METHODS = new Set(['getMe', 'sendRichMessage', 'sendRichMessageDraft', 'editMessageText', 'sendChecklist', 'getStickerSet', 'emojiPreview', 'emojiMedia', 'configureMenu','lookupMessage','historyPhoto','historyEmoji','configureCommands']);
 const MAX_BODY = 512 * 1024;
 const headers = {'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 const emojiMethods = new Set(['getStickerSet','emojiPreview','emojiMedia']);
@@ -131,10 +132,31 @@ function telegramPhotoForm(body,photos) {
   for(const [id,file] of photos)form.append('photo_'+id,file,id+'.jpg');
   return form;
 }
+async function telegramCall(env,method,body){
+  return (await telegramFetch('https://api.telegram.org/bot'+env.TELEGRAM_BOT_TOKEN+'/'+method,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
+}
 export default {
+  // Bootstrap a newly deployed bot without exposing a public setup endpoint.
+  // A foreign webhook is never replaced; the authenticated settings button
+  // also allows immediate setup or reconfiguration after key rotation.
+  async scheduled(_event,env){
+    if(!env.EDITOR_ACCESS_KEY||env.EDITOR_ACCESS_KEY.length<32||!env.TELEGRAM_BOT_TOKEN)return;
+    try{await configureCommands((method,body)=>telegramCall(env,method,body),env,{onlyMissing:true});}
+    catch{console.warn('Telegram command webhook setup failed');}
+  },
   async fetch(request,env) {
     const url=new URL(request.url);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
+    if(url.pathname==='/api/webhook') {
+      if(request.method!=='POST')return answer('Method not allowed',405);
+      if(!env.EDITOR_ACCESS_KEY||env.EDITOR_ACCESS_KEY.length<32||!env.TELEGRAM_BOT_TOKEN)return answer('Server secrets are not configured',503);
+      const secret=request.headers.get('X-Telegram-Bot-Api-Secret-Token')||'';
+      if(secret.length!==64||!await matches(secret,await webhookSecret(env)))return answer('Unauthorized webhook',403);
+      let update;
+      try{update=await readLimited(request);}catch{return answer('Invalid update',400);}
+      try{await handleCommand(update,env,(method,body)=>telegramCall(env,method,body));return Response.json({ok:true},{headers});}
+      catch{return answer('Could not handle Telegram update',502);}
+    }
     if(url.pathname!=='/api/telegram') return answer('Not found',404);
     if(request.method!=='POST') return answer('Method not allowed',405);
     if(!env.EDITOR_ACCESS_KEY || env.EDITOR_ACCESS_KEY.length < 32 || !env.TELEGRAM_BOT_TOKEN) return answer('Server secrets are not configured',503);
@@ -196,6 +218,11 @@ export default {
         let chars='';for(let i=0;i<bytes.length;i+=8192)chars+=String.fromCharCode(...bytes.subarray(i,i+8192));
         return Response.json({ok:true,result:btoa(chars)},{headers});
       }catch{return answer('Photo download failed',502);}
+    }
+    if(data.method==='configureCommands'){
+      if(url.origin!==new URL(APP_URL).origin||Object.keys(data.body).length)return answer('Invalid command configuration',400);
+      try{await configureCommands((method,body)=>telegramCall(env,method,body),env);return Response.json({ok:true,result:true},{headers});}
+      catch(e){return answer(String(e.message||'Command configuration failed').split(env.TELEGRAM_BOT_TOKEN).join('[redacted]'),502);}
     }
     if(data.method==='configureMenu') {
       if(url.hostname!=='telegramfreerich-cloudflare.netrois.workers.dev' || Object.keys(data.body).length) return answer('Invalid menu configuration',400);

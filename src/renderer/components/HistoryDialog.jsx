@@ -3,9 +3,9 @@ import {createPortal} from 'react-dom';
 import {recentMessages,findMessage,restoreSnapshot,validChat,validMessageId} from '../lib/message-history.js';
 import {importMessage} from '../lib/message-import.js';
 
-export default function HistoryDialog({settings,initialId='',onLoad,onClose,onUnlock}){
+export default function HistoryDialog({settings,initialId='',initialChat,onLoad,onClose,onUnlock}){
   const [rows,setRows]=useState([]);
-  const [chat,setChat]=useState(settings.chatId||'');
+  const [chat,setChat]=useState(initialChat??settings.chatId??'');
   const [id,setId]=useState(initialId);
   const [busy,setBusy]=useState(false);
   const [status,setStatus]=useState('');
